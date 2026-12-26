@@ -53,6 +53,15 @@ Release builds also import CoreGraphics into every Swift module (`-import-module
 The same file adds a library search path to the two build tools that compile Loom documents, `loom-screens` and `loom-plans`. Xcode 27.2 puts their frameworks next to them in an `install` build and in `PackageFrameworks` in a plain `build`; without the path they stop with "Library not loaded" and every Loom resource folder is missing.
 
 
+### Incremental Debug builds with Swift Build
+
+Use the same warm scratch directory and build flags for the baseline, edit and undo. On Linux with SwiftPM 6.4.4, add `--experimental-task-backtraces --experimental-trace-events-file /absolute/path/edit.json` to the main `swift build --product Telegram` invocation. Use a separate file for each invocation. For scenario c, keep `TELEGRAM_ENGINE` set so the portable SettingsUI target includes the probe file.
+
+After a successful build, run `python3 -I tools/build-speed/swift_trace.py /absolute/path/edit.json --module SettingsUI`. The JSON counts distinct (module, filename) pairs from `Compiling` tasks, distinct modules from `Emitting module for`, and individual `Link` tasks. Swift Build reports basenames. The nearest `Compile` frame in each task's backtrace identifies its module. `files_in_module` lists the selected module's files. `other_modules` lists other modules compiled or emitted in this run.
+
+`copy_tasks` counts Swift Build tasks that invoke `builtin-copy`, `builtin-copyPlist` or `builtin-copyStrings`. One task can copy a directory. Count copies in Python and other scripts separately. Each `timing` entry gives the task count and sum of durations in seconds. Parallel tasks overlap, so measure wall time separately.
+
+
 ## 2. Patterns that work here
 
 Each change removes one cause. Measure before and after, and say in the commit which scenario got faster or which edges went away.
