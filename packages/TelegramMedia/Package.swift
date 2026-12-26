@@ -77,7 +77,6 @@ let mediaPackages: [Package.Dependency] = [
     .package(name: "TelegramUtils", path: "../TelegramUtils"),
 ]
 
-let inlineRules: [Target.Dependency] = [.product(name: "SharedCore", package: "SharedCore")] + loom
 let package: Package
 if !portableOnly {
 package = Package(
@@ -89,7 +88,7 @@ package = Package(
     ],
     dependencies: mediaPackages + macPackages,
     targets: loopTargets + [
-        .target(name: "InlineResultRules", dependencies: inlineRules, path: "InlineResultRules"),
+        .target(name: "InlineResultRules", dependencies: [.product(name: "SharedCore", package: "SharedCore")], path: "InlineResultRules"),
         .testTarget(name: "InlineResultRulesTests", dependencies: ["InlineResultRules", .product(name: "SharedCore", package: "SharedCore")]),
         .target(name: "VideoTrimming", dependencies: ["VideoTrimCore", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SharedCore", package: "SharedCore")] + loom, path: "VideoTrimming"),
         .testTarget(name: "VideoTrimmingTests", dependencies: ["VideoTrimming", .product(name: "PlatformMac", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SharedCore", package: "SharedCore")] + loom),
@@ -133,7 +132,7 @@ let resultRules: [Target.Dependency] = engineModules + [.product(name: "Identifi
 let trimming: [Target.Dependency] = [signals, .product(name: "Colors", package: "Strings")] + loom
 let streaming: [Target.Dependency] = [.byName(name: "HLSPlayback")] + engineModules
 let engineTargets: [Target] = [
-    .target(name: "InlineResultRules", dependencies: resultRules + loom, path: "InlineResultRules"),
+    .target(name: "InlineResultRules", dependencies: resultRules, path: "InlineResultRules"),
     .testTarget(name: "InlineResultRulesTests", dependencies: ["InlineResultRules"] + engineModules),
     .target(name: "VideoTrimming", dependencies: ["VideoTrimCore", platform] + trimming, path: "VideoTrimming"),
     .testTarget(name: "VideoTrimmingTests", dependencies: ["VideoTrimming", platform] + trimming),

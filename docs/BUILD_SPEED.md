@@ -145,6 +145,20 @@ Baseline numbers and the result of each change, newest last.
 | 2026-12-20 | f8ff26f46d + f60fa692e8 | f, Debug launcher, distinct tool call IDs | 40.28 → 17.05 s | 0 | 0 | 0 | M6, Xcode 27.1, median of three before and six after. Same-shell baseline 18.93 s. Cold to first compile 64.35 → 64.68 s. |
 | 2026-12-20 | f8ff26f46d + f60fa692e8 | c, Debug launcher, ChatController.suspendChat, distinct tool call IDs | 47.76 → 23.33 s | 1 | 1 | 4 | Same-shell baseline 23.59 s. |
 
+### Dependencies of InlineResultRules on Linux
+
+At `7a780421c` with Loom `9c993b733`, the Linux Debug app reaches `InlineResultRules` through `TelegramStart` and `TelegramMedia`. The four Swift files use Foundation, IdentifiedEquatable, Postbox and TelegramCore. Removing the unused `LoomCore` import and the two Loom products from this target leaves no path from it to either Loom module on Linux. On macOS the target still depends on SharedCore.
+
+To reproduce the counts for [#4163](https://github.com/TelegramMessenger/telegram-macos/issues/4163), stage the engine and set the environment from [build.py](../packages/TelegramHost/build.py). Start at the `Telegram` product and follow the target dependencies in the output of `swift package dump-package` for each package. Expand each product into its targets, apply Linux platform conditions and count each target once. Both graphs have 346 reachable targets, excluding build tools and tests.
+
+| Module | Direct dependents before | Direct dependents after | Indirect only, both |
+|---|---:|---:|---:|
+| LoomUI | 98 | 97 | 12 |
+| LoomCore | 127 | 126 | 36 |
+
+Only the dependencies of `InlineResultRules` changed. These counts describe potential dependencies. Use a warm incremental build to find which files actually recompile.
+
+
 ## 5. Next ideas
 
 - Measure b for `LoomNative`, `SharedCore` and `TelegramContext` (the LoomNative and SharedCore probes need a declaration that doesn't change legacy UI).
