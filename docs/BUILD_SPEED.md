@@ -53,6 +53,17 @@ Release builds also import CoreGraphics into every Swift module (`-import-module
 The same file adds a library search path to the two build tools that compile Loom documents, `loom-screens` and `loom-plans`. Xcode 27.2 puts their frameworks next to them in an `install` build and in `PackageFrameworks` in a plain `build`; without the path they stop with "Library not loaded" and every Loom resource folder is missing.
 
 
+### The final Linux link
+
+With SwiftPM 6.4, add `--experimental-trace-events-file <absolute-path>` to the `swift build` command for the Debug `Telegram` product. Keep the same options as [the host build](../packages/TelegramHost/build.py), including `-Xswiftc -use-ld=lld -Xlinker -z -Xlinker nostart-stop-gc`. The last option keeps Swift metadata in the program ([#3867](https://github.com/TelegramMessenger/telegram-macos/pull/3867)). Use a separate trace for each run. Before rebuilding, run this from the repository root with the executable from that build.
+
+```sh
+python3 -B tools/build-speed/linux_link.py "$trace" --binary "$telegram"
+```
+
+`link_us` is the duration in microseconds of Swift Build's final `Link Telegram` task, including the driver. A null duration means the task did not run. Helper and test links are excluded. The linker settings come from the command shown in the trace. A null thread count means no explicit limit was seen. The script only reads the supplied files. Use the size and SHA-256 to compare outputs from identical inputs when changing one link setting. Record whole-build time separately.
+
+
 ## 2. Patterns that work here
 
 Each change removes one cause. Measure before and after, and say in the commit which scenario got faster or which edges went away.
