@@ -5,6 +5,7 @@ import LoomSignalBridge
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
+import TelegramCore
 import XCTest
 @testable import ChatCore
 @testable import ChatInputPanel
@@ -53,6 +54,33 @@ extension ChatHistoryMediaModeTests {
             stage.release()
             XCTAssertFalse(stage.recorder.isCancelled, "a locked recording survives the release")
             XCTAssertEqual(counts().sent, 0)
+        }
+    }
+
+    func testOnlyAMessageToAPersonIsOfferedAsViewOnce() throws {
+        func id(_ namespace: EnginePeer.Id.Namespace) -> EnginePeer.Id { .init(namespace: namespace, id: ._internalFromInt64Value(5)) }
+        let person = user(id(Namespaces.Peer.CloudUser), name: "Ada")
+        let bot = makeChatTestUser(id: person.id, firstName: "Bot", botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil))
+        let secret = TelegramSecretChat(id: id(Namespaces.Peer.SecretChat), creationDate: 0, regularPeerId: person.id, accessHash: 0, role: .creator, embeddedState: .active, messageAutoremoveTimeout: nil)
+        let group = TelegramGroup(id: id(Namespaces.Peer.CloudGroup), title: "Group", photo: [], participantCount: 2, role: .member, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
+        let chats: [(EngineRawPeer?, ChatMode, stars: Int64, offered: Bool)] = [
+            (person, .history, 0, true),
+            (person, .scheduled, 0, false),
+            (person, .history, 10, false),
+            (bot, .history, 0, false),
+            (secret, .history, 0, false),
+            (group, .history, 0, false),
+            (forumChannel(3), .history, 0, false),
+            (nil, .history, 0, false),
+        ]
+        for (peer, mode, stars, offered) in chats {
+            try recording(mode: mode) { stage, _ in
+                let peer = peer ?? self.user(stage.context.peerId, name: "Saved Messages")
+                stage.panel.chatInteraction.update { $0.updatingHeader { $0.peer = peer }.withUpdatedSendPaidMessageStars(StarsAmount(value: stars, nanos: 0)) }
+                stage.panel.dragged(dx: 0, dy: 120)
+                stage.panel.toggleViewOnce()
+                XCTAssertEqual(stage.recorder.isOneTime, offered, "\(peer.displayTitle), \(mode), \(stars) stars")
+            }
         }
     }
 }

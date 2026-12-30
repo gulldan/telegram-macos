@@ -81,14 +81,14 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
-    func recording(_ run: (Stage, () -> (sent: Int, cleared: Int)) throws -> Void) throws {
+    func recording(mode: ChatMode = .history, _ run: (Stage, () -> (sent: Int, cleared: Int)) throws -> Void) throws {
         let context = try makeLoomContext()
         var counts = (sent: 0, cleared: 0)
         MediaRecorderHooks.setPendingRecording = { _, _, _, _ in counts.sent += 1 }
         MediaRecorderHooks.clearRecordingState = { _ in counts.cleared += 1 }
         let window = UITestBootstrap.pointerWindow(size: CGSize(width: 504, height: 300))
         context.playbackWindow = window
-        let interaction = ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history), recorder = ScriptedRecorder(autohold: false)
+        let interaction = ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: mode), recorder = ScriptedRecorder(autohold: false)
         let panel = ChatInputRecordingPanel(chatInteraction: interaction, recorder: recorder), content = try XCTUnwrap(window.contentView)
         let host = try ChatInputDocumentHost.inScene(LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, size: content.bounds.size, frame: NSRect(x: 0, y: 248, width: 504, height: 52))
         content.addSubview(host.view)

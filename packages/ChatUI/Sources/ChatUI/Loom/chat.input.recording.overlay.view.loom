@@ -15,7 +15,7 @@ func recordingFadeAppear(c) = [...c, "o": 1, "od": 0, "from": 0, "kr": c.kr + 1]
 
 func recordingFadeOut(c, duration) = c.o > 0 ? [...c, "o": 0, "od": duration] : c
 
-func recordingVisibilityKey(v) = v.state + "|" + str(v.canPause) + "|" + str(v.transcribing) + "|" + str(v.canTranscribe)
+func recordingVisibilityKey(v) = v.state + "|" + str(v.canPause) + "|" + str(v.transcribing) + "|" + str(v.canTranscribe) + "|" + str(v.once == nil)
 
 func recordingVisibility(f, v) {
     let fixed = v.state == "fixed"
@@ -26,7 +26,7 @@ func recordingVisibility(f, v) {
         "blob": v.handedOff ? f.blob : ["o": 1, "od": 0],
         "lock": t || fixed ? recordingFade(f.lock, 0, true) : recordingFade(f.lock, 1, false),
         "pause": t ? recordingFade(f.pause, 0, true) : (fixed && v.canPause ? recordingFadeAppear(f.pause) : recordingFade(f.pause, 0, false)),
-        "once": t ? recordingFade(f.once, 0, true) : (fixed ? recordingFadeAppear(f.once) : recordingFade(f.once, 0, false)),
+        "once": t ? recordingFade(f.once, 0, true) : (fixed && v.once != nil ? recordingFadeAppear(f.once) : recordingFade(f.once, 0, false)),
         "tr": t ? recordingFade(f.tr, 0, true) : (fixed && v.canTranscribe ? recordingFadeAppear(f.tr) : recordingFade(f.tr, 0, false))
     ]
 }
@@ -109,7 +109,7 @@ func recordingDragFollow(d, prev, v) {
 func recordingShapeSlots(v) = v.videoShape == nil ? 0 : 1
 
 func recordingControlIndex(v, name) = v.state != "fixed" || v.transcribing || name == "lock" || name == "shape" ? 0 :
-    name == "pause" ? recordingShapeSlots(v) : (v.canPause ? 1 : 0) + (name == "once" ? recordingShapeSlots(v) : 1)
+    name == "pause" ? recordingShapeSlots(v) : (v.canPause ? 1 : 0) + (name == "once" ? recordingShapeSlots(v) : v.once == nil ? 0 : 1)
 
 func recordingPixel(x, scale) = round(x * scale) / scale
 

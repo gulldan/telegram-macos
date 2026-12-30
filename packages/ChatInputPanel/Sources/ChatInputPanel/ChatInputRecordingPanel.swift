@@ -1,6 +1,6 @@
 import ChatCore; import PlatformServices; import AppAnalytics
 import FoundationUtils; import Colors
-import SwiftSignalKit; import TelegramTheme; import TelegramUtils; import TelegramMedia; import InAppSettings; import OnDeviceSpeech
+import SwiftSignalKit; import TelegramCore; import TelegramTheme; import TelegramUtils; import TelegramMedia; import InAppSettings; import OnDeviceSpeech
 import InputDataUI; import MediaRecorder
 import LoomCore; import LoomTelegram; import LoomUI; import Foundation
 
@@ -32,8 +32,8 @@ final class ChatInputRecordingPanel {
         let scale, statusWidth, iw, ih, separator: CGFloat, icon, wave: Value, thumbs: [Value]
     }
     private struct OverlayFacts: LoomEncodableRecord {
-        let w, h, scale, cx, cy: CGFloat, anchor: CGFloat?, fade: Double, mx, my, m: Value, state, more: String, videoShape: Int?
-        let flat, ready, paused, transcribing, handedOff, dismiss, premium, canPause, canTranscribe, once, resuming, submitting: Bool
+        let w, h, scale, cx, cy: CGFloat, anchor: CGFloat?, fade: Double, mx, my, m: Value, state, more: String, videoShape: Int?, once: Bool?
+        let flat, ready, paused, transcribing, handedOff, dismiss, premium, canPause, canTranscribe, resuming, submitting: Bool
     }
 
     let screen: ChatInputPartScreen
@@ -71,7 +71,6 @@ final class ChatInputRecordingPanel {
     private var videoPlaceholder: LoomPixelImage?
     private var thumbnails: [LoomPixelImage] = []
     private var thumbnailsRequest: (path: String, count: Int, size: NSSize)?
-    private var thumbnailsGeneration = UUID()
 
     private var lastOverlay: Value = .null
 
@@ -250,18 +249,14 @@ final class ChatInputRecordingPanel {
     private func updateThumbnails() {
         guard let size = trimFrame?.size, attachedWindow != nil, isVideoRecorder, let path = videoPath, let request = RecordingTrimGeometry.thumbnailRequest(size: size) else { return }
         if let current = thumbnailsRequest, current.path == path, current.count == request.count, current.size == request.pixel { return }
-        thumbnailsGeneration = UUID()
-        let generation = thumbnailsGeneration
         thumbnailsRequest = (path, request.count, request.pixel)
-        let disposable = MetaDisposable()
-        thumbnailsDisposable.set(disposable)
         let cell = NSMakeSize(size.width / CGFloat(request.count), size.height)
         if let placeholder = videoPlaceholder, thumbnails.isEmpty {
             thumbnails = Array(repeating: RecordingTrimGeometry.croppedThumbnail(placeholder.blurred, cell: cell), count: request.count)
             push()
         }
-        disposable.set((videoFileScrubberThumbs(path: path, size: request.size, count: request.count) |> deliverOnMainQueue).start(next: { [weak self] value in
-            guard let self, self.attachedWindow != nil, self.isVideoRecorder, self.thumbnailsGeneration == generation, !value.0.isEmpty else { return }
+        thumbnailsDisposable.set((videoFileScrubberThumbs(path: path, size: request.size, count: request.count) |> deliverOnMainQueue).start(next: { [weak self] value in
+            guard let self, self.attachedWindow != nil, self.isVideoRecorder, !value.0.isEmpty else { return }
             let cell = NSMakeSize(size.width / CGFloat(value.0.count), size.height)
             self.thumbnails = value.0.map { RecordingTrimGeometry.croppedThumbnail($0, cell: cell) }
             self.push()
@@ -269,7 +264,6 @@ final class ChatInputRecordingPanel {
     }
 
     private func setVideo(path: String?, placeholder: LoomPixelImage?) {
-        thumbnailsGeneration = UUID()
         thumbnailsDisposable.set(nil)
         thumbnailsRequest = nil
         thumbnails = []
@@ -349,8 +343,9 @@ final class ChatInputRecordingPanel {
             w: content.bounds.width, h: content.bounds.height, scale: System.backingScale, cx: center.x, cy: distanceFromTop(center, of: content), anchor: anchor, fade: controlsFade,
             mx: pointer[0], my: pointer[1], m: motion,
             state: state.rawValue, more: DeviceSettings.recordingState == .voice ? "voice" : "video", videoShape: (recorder as? ChatRecordingVideoState).map { Int($0.shape.rawValue) },
+            once: chatInteraction.mode != .scheduled && chatInteraction.presentation.sendPaidMessageStars == nil && (chatInteraction.peer as? TelegramUser)?.canBeDirectRecipient(accountPeerId: chatInteraction.context.peerId) == true ? recorder.isOneTime : nil,
             flat: chatInteraction.context.isLite(.blur), ready: didUpdateSendButtonCenter, paused: isPaused, transcribing: isTranscribing, handedOff: overlayHandedOff,
-            dismiss: isDismissing, premium: chatInteraction.context.isPremium, canPause: recorder.canPause, canTranscribe: canTranscribe, once: recorder.isOneTime,
+            dismiss: isDismissing, premium: chatInteraction.context.isPremium, canPause: recorder.canPause, canTranscribe: canTranscribe,
             resuming: isResuming, submitting: recorder.isPreparingSubmission).loomValue
         guard value != lastOverlay else { return }
         lastOverlay = value
@@ -410,23 +405,26 @@ final class ChatInputRecordingPanel {
         overlayWindow.attach()
         layoutFloatingControls()
 
-        let isVideoRecorder = self.isVideoRecorder
         micLevelDisposable.set((recorder.micLevel |> deliverOnMainQueue).start(next: { [weak self] value in
-            guard let self else { return }
-            _ = self.overlayScreen?.handle("level", [.double(Double(value))])
+            _ = self?.overlayScreen?.handle("level", [.double(Double(value))])
         }))
 
-        let processMouseUp: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] event in self?.processMouseUp(event) ?? .rejected }
+        let rightMouse: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] _ in
+            guard let self else { return .invoked }
+            let opensMenu = self.canTranscribe && (self.pointerHits("over") || self.overlayMouseInside("transcribe"))
+            return opensMenu || self.shouldPassMouseEvent(includeNavigation: false) ? .invokeNext : .invoked
+        }
         for source: HandlerWindow in [window, overlayWindow] {
             source.set(.mouseMoved, with: self, priority: .modal) { [weak self, weak source] event in
                 guard let self, let source else { return .rejected }
                 self.convertTooltip.update(at: event.locationInWindow, in: source, presenter: self.overlayControlVisible("transcribe") ? self.overlayScreen?.presenter?.view : nil)
                 if self.isPaused { return .rejected }
                 self.pointerHits("inside")
-                return isVideoRecorder && self.overlayScreen?.view.hostWindow === source ? .invokeNext : .invoked
+                return self.isVideoRecorder && self.overlayScreen?.view.hostWindow === source ? .invokeNext : .invoked
             }
             source.set(.mouseDown, with: self, priority: .modal) { _ in .invoked }
-            source.set(.mouseUp, with: self, priority: .modal, processMouseUp)
+            source.set(.mouseUp, with: self, priority: .modal) { [weak self] event in self?.processMouseUp(event) ?? .rejected }
+            for event: PlatformEventKind in [.rightMouseDown, .rightMouseUp] { source.set(event, with: self, priority: .modal, rightMouse) }
         }
         window.set(.mouseDragged, with: self, priority: .modal) { [weak self] _ in
             guard let self else { return .rejected }
@@ -434,14 +432,6 @@ final class ChatInputRecordingPanel {
             if self.shouldPassMouseEvent(includeNavigation: false) { return .invokeNext }
             if self.state != .fixed { self.handleDrag() }
             return .invoked
-        }
-        let rightMouse: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] _ in
-            guard let self else { return .invoked }
-            let opensMenu = self.canTranscribe && (self.pointerHits("over") || self.overlayMouseInside("transcribe"))
-            return opensMenu || self.shouldPassMouseEvent(includeNavigation: false) ? .invokeNext : .invoked
-        }
-        for source: HandlerWindow in [window, overlayWindow] {
-            for event: PlatformEventKind in [.rightMouseDown, .rightMouseUp] { source.set(event, with: self, priority: .modal, rightMouse) }
         }
         if recorder.autohold { hold() }
     }
@@ -641,8 +631,11 @@ final class ChatInputRecordingPanel {
         ], document: screen.documentHost)
         switch plan["action"]?.asString {
         case "edit": chatInteraction.voiceTranscription?.perform(.edit)
-        case "send": stopAndSend()
-        case "cancel": stopAndCancel()
+        case "send":
+            guard canInteract else { break }
+            recorder.analyticsRecordingJourney?.setOneTime(recorder.isOneTime)
+            chatInteraction.sendRecording(recorder, via: .release)
+        case "cancel": confirm("discard", requested: state == .fixed) { [weak self] in self?.discardRecording() }
         case "preview":
             draggingPreview = true
             return .invokeNext
@@ -674,13 +667,7 @@ final class ChatInputRecordingPanel {
     private func loadPreview() {
         guard attachedWindow != nil, canEditPreview else { return }
         previewGeneration = UUID()
-        let generation = previewGeneration
-        let request = MetaDisposable()
-        previewDisposable.set(request)
-        request.set((recorder.previewData |> take(1) |> deliverOnMainQueue).start(next: { [weak self] preview in
-            guard let self, self.previewGeneration == generation else { return }
-            self.applyPreview(preview)
-        }))
+        previewDisposable.set((recorder.previewData |> take(1) |> deliverOnMainQueue).start(next: { [weak self] in self?.applyPreview($0) }))
     }
 
     private func applyPreview(_ preview: ChatRecordingPreviewData?) {
@@ -721,7 +708,12 @@ final class ChatInputRecordingPanel {
         ChatInputRootPlanner.shared.resolve("recordingFeedback", [.string(kind), .bool(requested)], document: screen.documentHost, cache: false)["prompt"]
     }
 
-    private func confirmWithAnalytics(parent: PlatformWindow, prompt: Value, onConfirm: @escaping () -> Void) {
+    private func confirm(_ kind: String, requested: Bool, onConfirm: @escaping () -> Void) {
+        guard let parent, let prompt = recordingFeedback(kind, requested: requested) else { return }
+        guard case .record = prompt else {
+            if prompt == .null, !requested { onConfirm() }
+            return
+        }
         recorder.analyticsRecordingJourney?.step(.openConfirmation)
         let presentation = (recorder.analyticsContext ?? Analytics.shared.unresolvedContext()).beginPresentation()
         LoomAsk.present(for: parent, spec: prompt, appName: appName, images: nil, closed: { presentation.end() }) { [weak self] answer in
@@ -755,15 +747,11 @@ final class ChatInputRecordingPanel {
     }
 
     private func resumeRecording() {
-        guard let parent, preview != nil, canEditPreview, let prompt = recordingFeedback("resume", requested: recorder.isTrimmed) else { return }
-        if case .record = prompt {
-            let generation = previewGeneration, range = recorder.trimRange
-            confirmWithAnalytics(parent: parent, prompt: prompt) { [weak self] in
-                guard let self, self.previewGeneration == generation, self.recorder.trimRange == range else { return }
-                self.resumeAfterConfirm()
-            }
-        } else if prompt == .null, !recorder.isTrimmed {
-            resumeAfterConfirm()
+        guard preview != nil, canEditPreview else { return }
+        let generation = previewGeneration, range = recorder.trimRange
+        confirm("resume", requested: recorder.isTrimmed) { [weak self] in
+            guard let self, self.previewGeneration == generation, self.recorder.trimRange == range else { return }
+            self.resumeAfterConfirm()
         }
     }
 
@@ -774,9 +762,7 @@ final class ChatInputRecordingPanel {
         previewDisposable.set(nil)
         isResuming = true
         tearDownPlayback()
-        let request = MetaDisposable()
-        resumeDisposable.set(request)
-        request.set(recorder.applyTrimAndResume().start(next: { [weak self] success in
+        resumeDisposable.set(recorder.applyTrimAndResume().start(next: { [weak self] success in
             guard let self, self.previewGeneration == generation, self.isRecordingAlive else { return }
             if success {
                 self.resetPreviewState()
@@ -808,20 +794,5 @@ final class ChatInputRecordingPanel {
         recorder.analyticsRecordingJourney?.cancel()
         resetPreviewState()
         recorder.discard(from: chatInteraction, closingOtherModals: true)
-    }
-
-    private func stopAndSend() {
-        guard canInteract else { return }
-        recorder.analyticsRecordingJourney?.setOneTime(recorder.isOneTime)
-        chatInteraction.sendRecording(recorder, via: .release)
-    }
-
-    private func stopAndCancel() {
-        guard let parent, let prompt = recordingFeedback("discard", requested: state == .fixed) else { return }
-        if case .record = prompt {
-            confirmWithAnalytics(parent: parent, prompt: prompt) { [weak self] in self?.discardRecording() }
-        } else if prompt == .null, state != .fixed {
-            discardRecording()
-        }
     }
 }
