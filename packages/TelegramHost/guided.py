@@ -18,8 +18,8 @@ ELSEWHERE = {"chat.screen", "progress.modal"}
 CHATS = (pages.GROUP, pages.USER, pages.MESSAGE_LAB, pages.CHANNEL)
 
 
-def made(engine, *options):
-    command = [sys.executable, "-B", BUILD, "--configuration", "release", "--engine", engine, *options]
+def made(*options):
+    command = [sys.executable, "-B", BUILD, *options]
     with subprocess.Popen([str(part) for part in command], stdout=subprocess.PIPE, encoding="utf-8") as process:
         for line in process.stdout:
             print(line, end="", flush=True)
@@ -32,7 +32,7 @@ def requests(program):
     found, broken = pages.registry(program.parent)
     sources = {name: file.read_text(encoding="utf-8") for name, file in pages.documents().items()}
     opened = [pages.request(page, sources.get(name, "")) for name, page in found.items() if name not in broken and name not in ELSEWHERE]
-    return opened + [{"id": "chat.screen", "state": {"peerId": peer}, "scrolls": 30} for peer in CHATS]
+    return opened + [{"id": "chat.screen", "state": {"peerId": peer}} for peer in CHATS]
 
 
 def walk(program, listed, counts):
@@ -44,7 +44,7 @@ def walk(program, listed, counts):
         environment |= {"TG_OFFLINE_SEED_MESSAGES": "1", "TG_OFFLINE_SEED_CHATS": "200", "LLVM_PROFILE_FILE": str(counts / f"%{WINDOWS}m.profraw")}
         command = [program, "--root", folder / "root", "--sample", folder / "sample", "--pages", folder / "pages", "--day"]
         done = subprocess.run([str(part) for part in command], env=environment, stdin=subprocess.DEVNULL, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
-    walked = sum(line.startswith("page ") for line in done.stderr.splitlines())
+    walked = sum(line.startswith("page-opens ") for line in done.stderr.splitlines())
     if done.returncode or walked != len(listed):
         sys.exit(f"The program ended with {done.returncode} after {walked} of {len(listed)} pages:\n{done.stderr[-2000:]}")
 
@@ -58,20 +58,21 @@ def merge(counts, hints):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Builds Telegram twice: the first build counts what its pages run, the second arranges the window library by these counts. Needs a display. Other options go to build.py.")
+    parser = argparse.ArgumentParser(description="Builds Telegram twice: a Debug build counts what its pages run, the release build has its window library arranged by these counts. Needs a display. Other options go to build.py.")
     parser.add_argument("--engine", type=Path, required=True)
+    parser.add_argument("--configuration", choices=("release",), help="only a release is worth it, package.py names it")
     options, more = parser.parse_known_args()
     folder = build.PACKAGE / ".build/guided"
     counts, hints = folder / "counts", folder / "hints.profdata"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
-    program = made(options.engine, "--sample-account", "--record", counts, *more)
+    program = made("--engine", options.engine, "--record", counts, *more)
     shutil.rmtree(counts, ignore_errors=True)
     listed = requests(program)
     with ThreadPoolExecutor(WINDOWS) as windows:
         list(windows.map(lambda index: walk(program, listed[index::WINDOWS], counts), range(WINDOWS)))
     merge(counts, hints)
-    made(options.engine, "--hints", hints, *more)
+    made("--engine", options.engine, "--configuration", "release", "--hints", hints, *more)
 
 
 if __name__ == "__main__":

@@ -56,8 +56,6 @@ final class StartApp {
     private(set) var main: MainWindow?
     #if DEBUG
     private var everyPage: StartPages?
-    #elseif SAMPLE_ACCOUNT
-    private var pageWalk: PageWalk?
     #endif
     private var storyToOpen: EnginePeer.Id?
     private var pages: LoomNavigationHost { main?.pages ?? navigation }
@@ -345,11 +343,7 @@ final class StartApp {
     var currentPage: LoomScreenHost? { pages.controller as? LoomScreenHost }
 
     func openEveryPage(of list: String) { everyPage = StartPages(list, start: self) }
-    #elseif SAMPLE_ACCOUNT
-    func walk(_ list: String, scroll: @escaping (Float) -> Void) { pageWalk = PageWalk(list, start: self, scroll: scroll) }
-    #endif
 
-    #if DEBUG || SAMPLE_ACCOUNT
     func close() {
         LoomPopovers.closeAll(in: window)
         LoomMenuPresenter.closeAll()

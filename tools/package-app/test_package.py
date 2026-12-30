@@ -1188,6 +1188,17 @@ class TelegramPackageTests(unittest.TestCase):
         self.assertEqual(products, HOST / ".build/release")
         self.assertEqual([call.args[2:] for call in run.call_args_list], [(app.engine, engine), (app.script, "--configuration", "release", "--engine", engine)])
 
+    def test_a_guided_package_is_built_by_the_script_beside_the_build_script(self):
+        app = package.App(HOST, guided=True)
+        with patch.object(package, "SYSTEM", "Linux"), patch.object(package, "run") as run, patch.dict(os.environ, {"TELEGRAM_ENGINE": ""}):
+            app.build("release")
+        self.assertEqual(run.call_args.args[2:], (HOST / "guided.py", "--configuration", "release", "--engine", (HOST / ".build/engine").resolve()))
+        with tempfile.TemporaryDirectory() as folder:
+            tree = Path(folder)
+            (tree / "package.json").write_text(json.dumps({"script": "build.py", "engine": "stage.py", "programs": [], "licenses": {}, "smoke": []}), "utf-8")
+            with self.assertRaisesRegex(SystemExit, "--guided needs a guided.py"):
+                package.App(tree, guided=True)
+
     def test_foreign_cargo_target_is_rejected_before_building(self):
         build = package.load(HOST / "build.py")
         for system, host, target in (("Windows", "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"),

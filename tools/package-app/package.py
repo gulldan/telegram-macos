@@ -1235,7 +1235,7 @@ def smoke(package, program, arguments):
 
 
 class App:
-    def __init__(self, tree, jobs=None):
+    def __init__(self, tree, jobs=None, guided=False):
         manifest = tree / "package.json"
         try:
             description = json.loads(manifest.read_text("utf-8"))
@@ -1252,6 +1252,9 @@ class App:
         self.tree = tree
         self.jobs = jobs
         self.script = tree / description["script"] if "script" in description else None
+        self.builder = self.script.with_name("guided.py") if self.script and guided else self.script
+        if guided and not (self.builder and self.builder.is_file()):
+            sys.exit(f"--guided needs a guided.py beside the build script of {manifest}")
         self.licenses = description["licenses"]
         self.ffmpeg_licenses = description.get("ffmpegLicenses", {})
         self.library_licences = description.get("libraries")
@@ -1303,7 +1306,7 @@ class App:
         engine = Path(os.environ.get("TELEGRAM_ENGINE") or self.tree / ".build/engine").resolve()
         jobs = ["--jobs", self.jobs] if self.jobs is not None else []
         run(sys.executable, "-B", self.engine, engine, *jobs)
-        run(sys.executable, "-B", self.script, "--configuration", configuration, "--engine", engine, *jobs)
+        run(sys.executable, "-B", self.builder, "--configuration", configuration, "--engine", engine, *jobs)
         if SYSTEM == "Windows":
             script = load(self.script)
             products = script.products(configuration, **script.variables(engine))
@@ -1473,6 +1476,7 @@ def main():
     parser.add_argument("output", type=Path, metavar="new folder")
     parser.add_argument("--tree", type=Path, default=Path.cwd(), help="the Swift package to build, with a package.json that names its parts (the current folder)")
     parser.add_argument("--configuration", choices=("debug", "release"), default="release", help="how the programs are built (release)")
+    parser.add_argument("--guided", action="store_true", help="build the app twice, so that its window library runs faster; needs a display")
     parser.add_argument("--jobs", type=int, metavar="N", help="parallel build jobs (a positive integer, defaults to each build step's own limit)")
     parser.add_argument("--feed", type=update_feed, metavar="address", help="the signed feed where the app looks for updates; without it the app never asks for one")
     parser.add_argument("--smoke", action="store_true", help="unpack the package elsewhere, start it with an empty data folder and check its screenshot; it never signs in, and on Linux it has no network where unshare allows that")
@@ -1484,7 +1488,7 @@ def main():
     for tool, hint in TOOLS.items():
         if shutil.which(tool) is None:
             sys.exit(f"{tool} is not on PATH: {hint}")
-    app = App(options.tree.resolve(), jobs=options.jobs)
+    app = App(options.tree.resolve(), jobs=options.jobs, guided=options.guided)
     if app.script and SYSTEM == "Darwin":
         sys.exit(f"{app.script.name} builds packages for Linux and Windows only")
     if options.oldest_system and (SYSTEM != "Linux" or not app.oldest):
