@@ -1,5 +1,6 @@
 import Foundation
 import LoomCore; import LoomGeometry; import PlatformServices
+import PhotoEditing
 import SwiftSignalKit
 import TelegramMediaImages
 
@@ -66,9 +67,7 @@ public struct EditVideoOrientation: Equatable {
 
     public static let up = EditVideoOrientation(degrees: 0, mirrored: false)
 
-    var swapsSides: Bool {
-        return degrees == 90 || degrees == -90
-    }
+    var turn: PhotoCut.Turn? { [90: .right, 180: .down, -90: .left][degrees] }
 }
 
 struct EditVideoRenderSpec {
@@ -130,18 +129,9 @@ enum EditVideoRenderer {
 
     static func orient(_ image: PlatformPicture, _ orientation: EditVideoOrientation) -> PlatformPicture {
         let extent = image.extent
-        let width = extent.width
-        let height = extent.height
-        let outWidth = orientation.swapsSides ? height : width
-        let outHeight = orientation.swapsSides ? width : height
-        var transform = CGAffineTransform(translationX: outWidth / 2.0, y: outHeight / 2.0)
-        if orientation.mirrored {
-            transform = transform.scaledBy(x: -1.0, y: 1.0)
-        }
-        transform = transform.rotated(by: CGFloat(orientation.degrees) * .pi / 180.0)
-        transform = transform.translatedBy(x: -width / 2.0, y: -height / 2.0)
+        guard let cut = PhotoCut(width: Int(extent.width.rounded()), height: Int(extent.height.rounded()), turn: orientation.turn, isMirrored: orientation.mirrored) else { return image }
         let moved = image.transformed(by: AffineTransform(translationByX: -extent.minX, byY: -extent.minY))
-        return moved.transformed(by: AffineTransform(m11: transform.a, m12: transform.b, m21: transform.c, m22: transform.d, tX: transform.tx, tY: transform.ty)).cropped(to: CGRect(x: 0, y: 0, width: outWidth, height: outHeight))
+        return moved.transformed(by: cut.transform).cropped(to: cut.frame)
     }
 
     static func cropRect(_ crop: CGRect?, in size: CGSize) -> CGRect {
@@ -155,7 +145,7 @@ enum EditVideoRenderer {
     }
 
     static func croppedSize(display: CGSize, spec: EditVideoRenderSpec) -> CGSize {
-        let oriented = spec.orientation.swapsSides ? CGSize(width: display.height, height: display.width) : display
+        let oriented = PhotoCut.size(display, turned: spec.orientation.turn)
         let rect = cropRect(spec.crop, in: oriented)
         return CGSize(width: max(1, rect.width), height: max(1, rect.height))
     }
@@ -260,12 +250,12 @@ enum EditVideoExport {
                     subscriber.putNext(.progress(path: path, size: size, headerSize: headerSize))
                 }) |> mapToSignal { value -> Signal<URL?, NoError> in
                     if value == nil && !exposedBody.with({ $0 }) {
-                        return reencode(spec)
+                        return fileExport(spec, render: true)
                     }
                     return .single(value)
                 }
             } else {
-                result = spec.needsRender ? reencode(spec) : passthrough(spec)
+                result = fileExport(spec, render: spec.needsRender)
             }
             let disposable = result.start(next: { result in
                 guard !cancelled.with({ $0 }) else {
@@ -298,15 +288,7 @@ enum EditVideoExport {
         }
     }
 
-    static func passthrough(_ spec: EditVideoRenderSpec) -> Signal<URL?, NoError> {
-        fileExport(spec, render: false)
-    }
-
-    static func reencode(_ spec: EditVideoRenderSpec) -> Signal<URL?, NoError> {
-        fileExport(spec, render: true)
-    }
-
-    private static func fileExport(_ spec: EditVideoRenderSpec, render: Bool) -> Signal<URL?, NoError> {
+    static func fileExport(_ spec: EditVideoRenderSpec, render: Bool) -> Signal<URL?, NoError> {
         Signal { subscriber in
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("edited_video_\(UUID().uuidString).mp4")
             let finished = Atomic<Bool>(value: false)

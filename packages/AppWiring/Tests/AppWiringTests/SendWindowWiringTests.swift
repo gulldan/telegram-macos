@@ -12,6 +12,7 @@ import InputDataUI
 import LoomNavigation
 import LoomUI
 import PlatformServices
+import PlatformTestSupport
 @testable import PreviewSenderUI
 import SwiftSignalKit
 import TelegramContext
@@ -201,6 +202,28 @@ final class SendWindowWiringTests: WiringTestCase {
             XCTAssertEqual([[frame.width, frame.height], red.first, red.last], [[30, 60], [24, 45], [27, 48]])
             XCTAssertEqual(saved, entities.isEmpty ? Platform.current.jpegData(try XCTUnwrap(frame.cgImage), quality: 0.83) : Data([1]))
             sent = nil
+        }
+    }
+
+    func testDrawingOnATurnedVideoShowsItAsItIsSent() throws {
+        let context = try start(), platform = Platform.current, url = URL(fileURLWithPath: "/film.mp4")
+        defer { Platform.install(platform) }
+        let frame = [try XCTUnwrap(PlatformVideoFrame(width: 4, height: 2, planes: [16, 235, 16, 16, 16, 16, 16, 16, 128, 128, 128, 128]))]
+        for (degrees, mirrored, white) in [(0, false, 1), (0, true, 2), (90, false, 4), (90, true, 5), (180, false, 6), (180, true, 5), (-90, false, 3), (-90, true, 2)] {
+            Platform.install(Platform.headless(films: StandInFilms(frames: frame)))
+            var edited = EditedVideoData(originalUrl: url, trimStart: 0, trimEnd: 1)
+            edited.orientation = EditVideoOrientation(degrees: degrees, mirrored: mirrored)
+            edited.paintings = [EditImageDrawTouch(action: .draw, point: CGPoint(x: 1.5, y: 0.5), canvasSize: CGSize(width: 4, height: 2), color: PlatformColor(red: 1, green: 0, blue: 0), width: 1)]
+            let modal = try XCTUnwrap(PreviewSenderImageEditorHooks.shared.editVideo(context, url, edited, Analytics.shared.unresolvedContext(), {}, { _, _ in })), video = try XCTUnwrap(modal.screen.host() as EditVideoEditorSession?)
+            LoomScreens.present(modal, for: window)
+            video.openPaint()
+            let canvas = try XCTUnwrap((LoomModals.controllers(in: window).last as? LoomScreenModal)?.screen.host() as EditImageCanvasSession?)
+            let sent = EditVideoRenderer.orient(EditVideoRenderer.picture(try XCTUnwrap(EditVideoExport.still(url, at: 0))), edited.orientation), pixels = try XCTUnwrap(PlatformImage(canvas.image).pixels).premultipliedRGBA
+            XCTAssertEqual(pixels, EditVideoRenderer.renderer.image(sent, in: sent.extent)?.pixels?.premultipliedRGBA, "\(edited.orientation)")
+            let shown = canvas.state.touches[0].lines[0], spot = Int(shown.y) * canvas.image.width + Int(shown.x)
+            XCTAssertEqual([spot, Int(pixels.dropFirst(spot * 4).first ?? 0)], [white, 255], "\(edited.orientation)")
+            canvas.commitDone { _ in }
+            XCTAssertEqual(video.data.paintings[0].lines.map { [($0.x * 10).rounded(), ($0.y * 10).rounded()] }, [[15, 5]], "\(edited.orientation)")
         }
     }
 

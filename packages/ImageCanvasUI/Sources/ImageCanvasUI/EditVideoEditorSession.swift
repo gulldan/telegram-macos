@@ -154,14 +154,17 @@ final class EditVideoEditorSession: LoomScreenLibrary {
         player?.seek(to: seconds, tolerance: 0, completion: nil)
     }
 
+    private var photo: EditedImageData {
+        EditedImageData(originalUrl: data.originalUrl, orientation: data.orientation.turn, isHorizontalFlipped: data.orientation.mirrored, paintings: data.paintings, entities: data.entities)
+    }
+
     private func renderOverlay() {
         guard data.hasPaint else {
             overlay = nil
             return
         }
         let size = displaySize.fitted(NSMakeSize(1920, 1920))
-        let image = EditedImageData(originalUrl: data.originalUrl, paintings: data.paintings, entities: data.entities)
-        overlay = image.videoPaintOverlay(size: size)
+        overlay = photo.videoPaintOverlay(size: size)
     }
 
     private func refreshPreview(seekTo seconds: Double? = nil) {
@@ -256,10 +259,12 @@ final class EditVideoEditorSession: LoomScreenLibrary {
     }
 
     func openPaint() {
+        var photo = self.photo
         open("media.image_canvas", context: context, state: { _ in ["alone": true] }) {
-            EditImageCanvasSession(image: $0, actions: data.paintings, entities: data.entities, context: context, updatedImage: { [weak self] paintings, entities in
-                self?.data.paintings = paintings
-                self?.data.entities = entities
+            EditImageCanvasSession(image: photo.makeImage($0, interface: true, applyPainting: false), actions: photo.drawing.strokes, entities: photo.drawing.entities, context: context, updatedImage: { [weak self] strokes, entities in
+                photo.drawing = (strokes, entities)
+                self?.data.paintings = photo.paintings
+                self?.data.entities = photo.entities
                 self?.renderOverlay()
                 self?.refreshPreview()
             }, closeHandler: {}, options: EditImageCanvasOptions(alone: true, analyticsContext: editorAnalytics))

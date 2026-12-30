@@ -101,7 +101,7 @@ final class EditVideoStreamingWriterTests: XCTestCase {
                                                isMuted: muted, tools: render ? [.contrast: 20] : [:])
                 let done = expectation(description: "complete file")
                 var output: URL?
-                let export = render ? EditVideoExport.reencode(spec) : EditVideoExport.passthrough(spec)
+                let export = EditVideoExport.fileExport(spec, render: render)
                 let disposable = export.start(next: { output = $0; done.fulfill() })
                 wait(for: [done], timeout: 60)
                 disposable.dispose()
@@ -122,7 +122,7 @@ final class EditVideoStreamingWriterTests: XCTestCase {
         try writePicture(to: movie, pixelAspect: 2)
         defer { try? FileManager.default.removeItem(at: movie) }
         let spec = EditVideoRenderSpec(url: movie, trimStart: 0, trimEnd: 2, isMuted: false, tools: [.contrast: 20])
-        for export in [EditVideoExport.reencode(spec), EditVideoExport.streamingReencode(spec, fileGrowth: { _, _, _ in })] {
+        for export in [EditVideoExport.fileExport(spec, render: true), EditVideoExport.streamingReencode(spec, fileGrowth: { _, _, _ in })] {
             let done = expectation(description: "exported")
             var output: URL?
             let disposable = export.start(next: { output = $0; done.fulfill() })
