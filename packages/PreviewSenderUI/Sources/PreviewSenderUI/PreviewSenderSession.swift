@@ -1610,7 +1610,9 @@ private final class PreviewSenderSession {
             guard let self, !self.pendingActions.isClosed, !self.sent, (self.hostModal?.window ?? self.loomView?.window) != nil, submissionAction() else { return }
             self.sentMedias = medias
             self.pendingActions.invalidate()
-            if let alwaysPaidMessage { self.chat.update { $0.withUpdatedAlwaysPaidMessage(alwaysPaidMessage) } }
+            if alwaysPaidMessage == true, let peer, let price = self.chat.presentation.sendPaidMessageStars {
+                stopAskingToPay(self.chat, peer.id, price: Int(price.value))
+            }
             self.analyticsMediaJourney?.selected(count: self._urls.count, mode: state.analyticsMode)
             let submission = self.analyticsMediaJourney?.beginSubmission(parts: delivery.parts.count + 1, via: via, scheduled: atDate != nil, silent: silent)
             self.chat.setSendWindowText { nil }

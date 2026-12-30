@@ -28,7 +28,7 @@ public func verifyChatSendPayment(for window: PlatformWindow, header: String, in
 
 private let sendPresentation = ChatPresentationDocument("chat.send.presentation")
 
-func sendPresentationSpec(_ kind: String, _ facts: [String: Value] = [:]) -> LoomRecord? {
+public func sendPresentationSpec(_ kind: String, _ facts: [String: Value] = [:]) -> LoomRecord? {
     var input = facts
     input["kind"] = .string(kind)
     return sendPresentation.record("format", input, slot: "output")
@@ -45,6 +45,11 @@ public func chatPaidMessagePriceIsCurrent(_ chatInteraction: ChatInteraction, _ 
 
 public func chatPaidMessageTextCount(_ input: ChatTextInputState) -> Int {
     cut_long_message(input.attributes.isEmpty ? input.inputText.trimmed : input.inputText, 4096).count
+}
+
+public func stopAskingToPay(_ interaction: ChatInteraction, _ peer: EnginePeer.Id, price: Int) {
+    AccountPreferences(interaction.context.account.id.int64).skipPaidConfirmation(peer, price: price)
+    interaction.update { $0.withUpdatedAlwaysPaidMessage(true) }
 }
 
 public func confirmChatPaidMessages(_ interaction: ChatInteraction, count: Int, alwaysAsk: Bool = false, analyticsContext: AnalyticsContext, invoke: @escaping () -> Void, cancelled: @escaping () -> Void = {}) {
@@ -70,11 +75,8 @@ public func confirmChatPaidMessages(_ interaction: ChatInteraction, count: Int, 
             context.showStars(.buy(amount: Int64(total)), analyticsContext: analyticsContext)
             return
         }
-        if result == .thrid, !interaction.presentation.alwaysPaidMessage {
-            interaction.update { $0.withUpdatedAlwaysPaidMessage(true) }
-            if !AccountPreferences(context.account.id.int64).needConfirmPaid(peer.id, price: Int(price.value)) {
-                AccountPreferences(context.account.id.int64).togglePaidConfirmation(peer.id, price: Int(price.value))
-            }
+        if result == .thrid {
+            stopAskingToPay(interaction, peer.id, price: Int(price.value))
         }
         invoke()
     }

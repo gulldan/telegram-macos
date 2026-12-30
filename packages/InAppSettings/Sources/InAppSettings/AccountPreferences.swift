@@ -31,7 +31,7 @@ public struct AccountPreferences {
     public func monoforumState(_ peer: EnginePeer.Id) -> MonoforumUIState { store.value("\(peer)_monoforum_state").flatMap(MonoforumUIState.init(rawValue:)) ?? .vertical }
     public func setMonoforumState(_ peer: EnginePeer.Id, state: MonoforumUIState) { store.set(state.rawValue, for: "\(peer)_monoforum_state") }
     public func needConfirmPaid(_ peer: EnginePeer.Id, price: Int) -> Bool { store.value("\(peer)_confirm_paid_\(price)_4") ?? false }
-    public func togglePaidConfirmation(_ peer: EnginePeer.Id, price: Int) { store.update("\(peer)_confirm_paid_\(price)_4") { !($0 ?? false) } }
+    public func skipPaidConfirmation(_ peer: EnginePeer.Id, price: Int) { store.set(true, for: "\(peer)_confirm_paid_\(price)_4") }
     public func shouldConfirmWebApp(_ peer: EnginePeer.Id, accountId: EnginePeer.Id) -> Bool { store.value("\(peer)_kConfirmWebApp_\(accountId.toInt64())") ?? true }
     public func markWebAppAsConfirmed(_ peer: EnginePeer.Id, accountId: EnginePeer.Id) { store.set(false, for: "\(peer)_kConfirmWebApp_\(accountId.toInt64())") }
     public func botAccessTo(_ kind: Int, peerId: EnginePeer.Id, accountId: EnginePeer.Id) -> Bool { store.value("wk2_bot_access_\(kind)_\(accountId.toInt64())_\(peerId.toInt64())") ?? false }

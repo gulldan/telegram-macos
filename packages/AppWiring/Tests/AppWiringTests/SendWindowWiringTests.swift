@@ -5,6 +5,7 @@ import ChatModeTypes
 import EntertainmentUI
 import Foundation
 import ImageCanvasUI
+import InAppSettings
 import LoomCore
 import InputDataUI
 import LoomNavigation
@@ -179,11 +180,17 @@ final class SendWindowWiringTests: WiringTestCase {
         let context = try start(), note = try file("note.txt"), id = EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5))
         let chat = ChatInteraction(chatLocation: .peer(id), context: context)
         let modal = try open(chat, ["urls": [note]])
+        LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in reply(LoomAsk.answer(button: "ok", checked: false)) }
         for (membership, answers) in [(TelegramGroupMembership.Removed, [0, 1]), (.Member, [1, 1])] {
-            chat.update { $0.updatingHeader { $0.peer = TelegramGroup(id: id, title: "Group", photo: [], participantCount: 3, role: .member, membership: membership, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0) } }
+            chat.update { $0.withUpdatedSendPaidMessageStars(StarsAmount(value: 10, nanos: 0)).updatingHeader { $0.peer = TelegramGroup(id: id, title: "Group", photo: [], participantCount: 3, role: .member, membership: membership, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0) } }
             modal.screen.loomView?.handle("send", [false, "", .null, "enter"])
             waitUntil("the window answers a \(membership)") { [self.sentMedia, self.toasts.count] == answers }
         }
+        XCTAssertFalse(AccountPreferences(context.account.id.int64).needConfirmPaid(id, price: 10))
+        LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in reply(LoomAsk.answer(button: "ok", checked: true)) }
+        try open(chat, ["urls": [note]]).screen.loomView?.handle("send", [false, "", .null, "enter"])
+        waitUntil("the second file is sent") { sentMedia == 2 }
+        XCTAssertTrue(AccountPreferences(context.account.id.int64).needConfirmPaid(id, price: 10))
     }
 
     func testTheSendWindowStaysWhenItsFileWasDeleted() throws {
