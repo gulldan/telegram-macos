@@ -1,12 +1,13 @@
 import Colors
 #if os(macOS)
 import ImageDecodeServer
-import ImageDecodeXPC
 #endif
 import XCTest
+import ImageDecodeXPC
 import InputDataUI
 import LoomCore
 import LoomUI
+import PlatformServices
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -529,7 +530,7 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         let pasted = try canvasBitmap(20, 20)
         let stableId = AnyHashable(Int64(7))
         var data = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), selectedRect: .zero)
-        data.images = [.init(url: URL(fileURLWithPath: "/pasted"), image: pasted, stableId: stableId, rect: CGRect(x: 30, y: 40, width: 50, height: 60), multiplier: CGSize(width: 600.0 / 392, height: 400.0 / 262), rotation: 0)]
+        data.images = [.init(image: pasted, stableId: stableId, rect: CGRect(x: 30, y: 40, width: 50, height: 60), multiplier: CGSize(width: 600.0 / 392, height: 400.0 / 262))]
         data.selectedImage = stableId
         let canvas = try surface(canvasBitmap(600, 400), data)
         let photo = try XCTUnwrap(canvas.surface.view.element(id: "photo"))
@@ -556,8 +557,10 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
     }
 
     #if !os(macOS)
-    func testAHiddenCropEditorTakesNoCopyOrPaste() throws {
+    func testOnlyAVisibleCropEditorTakesCopyAndPaste() throws {
         let host = try surface(canvasBitmap(600, 400), EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"))), window = PortableWindow(size: CGSize(width: 800, height: 700))
+        let platform = Platform.current, decoder = ImageDecodeClient.shared, pasteboard = MemoryPasteboard(), helpers = HeadlessIsolatedHelpers()
+        let service = IsolatedTransport(helper: .imageDecode, backend: helpers, limits: IsolatedHelper.imageDecodeLimits)
         var config = LoomScreenConfiguration(), passedOn = 0
         host.bind(&config)
         let modal = try XCTUnwrap(LoomScreens.make(.bundled(id: "avatar.editimage", bundle: .module), environment: environment, account: nil, state: config.state, libraries: config.libraries, media: config.media) as? LoomScreenModal)
@@ -571,6 +574,21 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
             XCTAssertEqual(window.pastehandler?(), !hidden)
             XCTAssertEqual(passedOn, 1)
         }
+        helpers.handle("ImageDecodeService") { request, answer in
+            let width = ImageDecodeRequest(request.message)?.source == Data([2]) ? 2 : 3
+            answer(.message(ImageDecodeReply(width: width, height: 1).withPixels(Data(count: width * 4), width: width, height: 1, preserveSourceColorSpace: true).message))
+        }
+        defer { ImageDecodeClient.install(decoder) }
+        defer { Platform.install(platform) }
+        ImageDecodeClient.install(ImageDecodeClient { service })
+        Platform.install(Platform.headless(pasteboard: pasteboard))
+        for (count, copy) in [{ pasteboard.setData(Data([2]), forType: .png) }, { pasteboard.writeFileURLs([URL(fileURLWithPath: #filePath)]) }].enumerated() {
+            XCTAssertTrue(copy() && window.pastehandler?() == true)
+            let limit = Date(timeIntervalSinceNow: 5)
+            while host.surface.view.value(of: "items")?.asList?.count == count, Date() < limit { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        }
+        window.copyhandler?()
+        XCTAssertEqual(host.data.images.map(\.image.width), [2, 3])
     }
     #endif
 

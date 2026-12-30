@@ -19,12 +19,10 @@ public struct EditedImageData : Equatable {
     }
 
     public struct Image : Equatable {
-        public let url: URL
         public let image: LoomPixelImage
         public let stableId: AnyHashable
         public var rect: NSRect
         public var multiplier: CGSize = NSMakeSize(1, 1)
-        public var rotation: CGFloat
     }
 
     public var originalUrl: URL
@@ -43,15 +41,13 @@ public struct EditedImageData : Equatable {
     public var undo: [UndoRedoAction] = []
     public var redo: [UndoRedoAction] = []
 
-    public init(originalUrl: URL, selectedRect: NSRect = .zero, orientation: Orientation? = nil, dimensions: String = "none", isHorizontalFlipped: Bool = false, paintings: [EditImageDrawTouch] = [], entities: [EditImageCanvasEntity] = [], images: [Image] = []) {
+    public init(originalUrl: URL, selectedRect: NSRect = .zero, orientation: Orientation? = nil, isHorizontalFlipped: Bool = false, paintings: [EditImageDrawTouch] = [], entities: [EditImageCanvasEntity] = []) {
         self.originalUrl = originalUrl
         self.selectedRect = selectedRect
         self.orientation = orientation
-        self.dimensions = dimensions
         self.isHorizontalFlipped = isHorizontalFlipped
         self.paintings = paintings
         self.entities = entities
-        self.images = images
     }
 
     public var hasntData: Bool {
