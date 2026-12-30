@@ -3072,6 +3072,24 @@ class RecordTests(unittest.TestCase):
                 file.write_text("another")
                 self.assertIsNone(build.unchanged.program(record, build.unchanged.inputs([source.parent], [product.parent])))
 
+    def test_both_guided_builds_share_the_profile_and_new_hints_build_again(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"RUSTFLAGS": "-C target-cpu=native"}):
+            hints = Path(folder).resolve() / "hints.profdata"
+            record, use = build.guidance(hints.parent, None), build.guidance(None, hints)
+            self.assertEqual(build.guidance(None, None), {})
+            self.assertEqual(record.pop("CARGO_ENCODED_RUSTFLAGS").split("\x1f"), ["-C", "target-cpu=native", "-C", f"profile-generate={hints.parent}"])
+            self.assertEqual(use.pop("CARGO_ENCODED_RUSTFLAGS").split("\x1f"), ["-C", "target-cpu=native", "-C", f"profile-use={hints}"])
+            self.assertEqual(record, use)
+            options = SimpleNamespace(services=None, configuration="release", sample_account=False, record=None, hints=hints)
+            settings = []
+            with patch.object(build, "bridge_inputs", return_value=None), patch.object(build, "run", return_value=""), \
+                    patch.object(build.unchanged, "inputs", side_effect=lambda sources, excluded, *given, **more: settings.append(given)):
+                for counts in (b"first", b"first", b"second"):
+                    hints.write_bytes(counts)
+                    build.inputs(options, hints.parent / "engine", hints.parent / "scratch", None)
+            self.assertEqual(settings[0], settings[1])
+            self.assertNotEqual(settings[1], settings[2])
+
     def test_mac_tracks_only_the_services_copied_from_the_other_app(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -3079,7 +3097,7 @@ class RecordTests(unittest.TestCase):
             service = app / "Contents/XPCServices/Decode.xpc/Contents/MacOS/Decode"
             service.parent.mkdir(parents=True)
             service.write_bytes(b"one")
-            options = SimpleNamespace(services=None, configuration="debug", sample_account=False)
+            options = SimpleNamespace(services=None, configuration="debug", sample_account=False, record=None, hints=None)
 
             def inputs():
                 return build.inputs(options, root / "engine", root / "scratch")

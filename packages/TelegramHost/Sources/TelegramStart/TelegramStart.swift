@@ -145,6 +145,11 @@ public final class TelegramStart {
         let list = try String(contentsOf: list, encoding: .utf8)
         whenOpen { $0.openEveryPage(of: list) }
     }
+    #elseif SAMPLE_ACCOUNT
+    public func walk(_ list: URL, scroll: @escaping (Float) -> Void) throws {
+        let list = try String(contentsOf: list, encoding: .utf8)
+        whenOpen { $0.walk(list, scroll: scroll) }
+    }
     #endif
 
     private func received(_ arrival: StartArrival) {

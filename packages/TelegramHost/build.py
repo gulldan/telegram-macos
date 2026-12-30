@@ -188,8 +188,8 @@ def speech_library(*, build=True):
     return rust_library("speech-native/speech-native/build.sh", "telegram_speech", "third-party/speech-native", source, output, build=build, cargo_tree=cargo_tree)
 
 
-def cargo_library(command: list[str | Path | int], folder: Path, manifest: Path, filename: str, *flags: str) -> Path:
-    messages = run(*command, "--message-format=json-render-diagnostics", *flags, cwd=folder, output=subprocess.PIPE)
+def cargo_library(command: list[str | Path | int], folder: Path, manifest: Path, filename: str, *flags: str, **environment: str) -> Path:
+    messages = run(*command, "--message-format=json-render-diagnostics", *flags, cwd=folder, output=subprocess.PIPE, **environment)
     libraries = set()
     for line in messages.splitlines():
         if not line.startswith("{"):
@@ -212,7 +212,15 @@ def engine_library(engine: Path, jobs: int) -> Path:
     return cargo_library(command, native, native / "Cargo.toml", filename)
 
 
-def window_library(jobs: int) -> Path:
+def guidance(record: Path | None, hints: Path | None) -> dict[str, str]:
+    """Both builds need the same profile: the names of the functions depend on it, and hints for other names do nothing."""
+    if not record and not hints:
+        return {}
+    flag = f"profile-generate={record.resolve()}" if record else f"profile-use={hints.resolve()}"
+    return {"CARGO_ENCODED_RUSTFLAGS": "\x1f".join([*os.environ.get("RUSTFLAGS", "").split(), "-C", flag]), "CARGO_PROFILE_RELEASE_LTO": "fat", "CARGO_PROFILE_RELEASE_CODEGEN_UNITS": "1"}
+
+
+def window_library(jobs: int, record: Path | None = None, hints: Path | None = None) -> Path:
     """The window of Loom with the Rust crates of the app in the same library: a program must have only one library in Rust. The lock file is Loom's own, cargo adds the crates of this repository."""
     shutil.copyfile(WINDOW / "Cargo.lock", WINDOW_WITH_APP.with_name("Cargo.lock"))
     requested = os.environ.get("CARGO_BUILD_TARGET")
@@ -221,7 +229,7 @@ def window_library(jobs: int) -> Path:
     run("cargo", "metadata", "--format-version", "1", "--manifest-path", WINDOW_WITH_APP, *target, cwd=WINDOW, output=subprocess.DEVNULL)
     command = ["cargo", "rustc", "--locked", "--release", "--lib", "--jobs", jobs, "--manifest-path", WINDOW_WITH_APP, "--target-dir", LIBRARY.parent]
     filename = {"Linux": "libloom_gpui.so", "Windows": "loom_gpui.dll", "Darwin": "libloom_gpui.dylib"}[SYSTEM]
-    return cargo_library(command, WINDOW, WINDOW_WITH_APP, filename, *(mac.WINDOW_FLAGS if SYSTEM == "Darwin" else []))
+    return cargo_library(command, WINDOW, WINDOW_WITH_APP, filename, *(mac.WINDOW_FLAGS if SYSTEM == "Darwin" else []), **guidance(record, hints))
 
 
 def forget_older(program):
@@ -1190,6 +1198,8 @@ def inputs(options, engine, scratch, override=_UNREAD_OVERRIDE):
     if override is _UNREAD_OVERRIDE:
         override = native_link_inputs()
     settings = [str(scratch), options.configuration, options.sample_account]
+    if options.record or options.hints:
+        settings.append([str(options.record), options.hints and hashlib.sha256(options.hints.read_bytes()).hexdigest()])
     bridge = bridge_inputs()
     if bridge is False:
         return None
@@ -1220,10 +1230,15 @@ def main():
     parser.add_argument("--services", type=Path, help="on macOS, a Telegram.app of the same commit, whose helper services decode photos, stickers and films here too")
     parser.add_argument("--unchecked", action="store_true", help="build also when the check at the start says that something is missing")
     parser.add_argument("--only-app", action="store_true", help="on Linux and Windows, take the helper programs of the last build and stop if their sources have changed")
+    guided = parser.add_mutually_exclusive_group()
+    guided.add_argument("--record", type=Path, metavar="FOLDER", help="the window library counts what it runs, each run of the app leaves the counts in this folder")
+    guided.add_argument("--hints", type=Path, metavar="FILE", help="arrange the window library by these counts of --record (guided.py does both builds)")
     parser.add_argument("--test", action="store_true", help="also run the tests")
     options = parser.parse_args()
     if options.jobs < 1:
         parser.error("--jobs must be positive")
+    if options.hints and not options.hints.is_file():
+        parser.error(f"--hints: missing file {options.hints}")
     if SYSTEM not in ("Linux", "Windows", "Darwin"):
         sys.exit("The window of this app is ready on Linux, Windows and macOS only")
     if SYSTEM == "Darwin" and options.services and not (options.services / XPC_SERVICES).is_dir():
@@ -1268,7 +1283,7 @@ def build_client(options, engine, scratch):
         calls = CALL_ENGINE / architecture()
         checked = stamp.saved(calls)
     native_library = engine_library(engine, options.jobs)
-    library = window_library(options.jobs)
+    library = window_library(options.jobs, options.record, options.hints)
     if SYSTEM != "Darwin":
         call_engine(options.jobs)
         speech_library()

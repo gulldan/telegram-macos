@@ -32,7 +32,7 @@ class NativeOutputTests(unittest.TestCase):
         self.program = self.scratch / "Telegram.exe"
         self.program.write_bytes(b"fixture")
         self.record = self.scratch / "last.json"
-        self.options = SimpleNamespace(services=None, configuration="debug", sample_account=False)
+        self.options = SimpleNamespace(services=None, configuration="debug", sample_account=False, record=None, hints=None)
         patches = patch.multiple(build, ROOT=self.root, WINDOW=self.window,
                                  LIBRARY=self.window / "target/release",
                                  WINDOW_WITH_APP=self.rust / "window/Cargo.toml",

@@ -65,6 +65,14 @@ The helpers are built only when their own sources, a library they link, their fl
 
 When nothing changed since the last build, `build.py` says so, prints where the program is and is done. It compares the size and the dates of every file in the checkout, the engine, the app of `--services` and `/usr/include`, the environment, the options, the versions of Swift and Rust, and everything the last build made, the program included. Any difference runs the whole build, also a file that was edited and put back, and so does `--test`. An update that none of these show, for example of Visual Studio, needs `.build/last-build.json` removed. The build after the very first one runs whole too, because the first one makes folders beside the sources.
 
+`guided.py` builds a release whose window library runs faster. It needs a display and the Rust component `llvm-tools`:
+
+```sh
+packages/TelegramHost/guided.py --engine <folder>
+```
+
+The library holds the engine, the painting, the text and the Rust crates of the app. Its first build counts what runs while the pages of the made-up account and four chats open, scroll and close in eight windows. The second build is one piece of code, arranged by these counts. Options that `guided.py` doesn't know go to `build.py`, whose `--record` and `--hints` are the two halves. Make the counts anew for every release: they fit only the sources they were made from. The two builds differ in `--sample-account`, so the Swift packages are compiled twice; with `--sample-account` for `guided.py` too they are compiled once.
+
 A PDF file shows its first page on Linux. On Windows only its text is read, and outside the Mac a GIF can't be sent as a film: nothing there writes one.
 
 On Linux, install Tesseract 5 and language data to read text in photos. For English on Debian or Ubuntu, install `tesseract-ocr` and `tesseract-ocr-eng`. Without them the helper can still read QR codes. On Windows the text recognition of the system reads the text, in the languages that are added in the settings of Windows.
@@ -75,7 +83,7 @@ On Linux, install Tesseract 5 and language data to read text in photos. For Engl
 | `--open <screen id>` | opens this screen instead of the sign-in and connects no account. With `--sample` a screen that is not in the program or needs a caller is named on stderr and the program ends with 1. With an account it opens beside the chat list, and a card over it |
 | `--sample <folder>` | in a Debug build, signs in to a made-up account with a few chats and no connection, the one that `TG_OFFLINE_SEED` opens on the Mac. Photos and files of its messages come from the folder, which may be empty. With `--open` the screen opens in this account. `TG_OFFLINE_SEED_MESSAGES=1` in the environment adds the group Message Lab with formatted text, links, code, a quote, replies, reactions, an album, polls, a place, a link preview, a checklist and pinned messages |
 | `--peer <id>` | with `--sample`, the chat that `--open chat.screen` shows, by its peer id |
-| `--pages <file>` | with `--sample` in a Debug build, opens and closes the pages of this file one after another and says on stderr what each one shows and lacks. `pages.py` writes the file and reads the answers |
+| `--pages <file>` | with `--sample` in a Debug build, opens and closes the pages of this file one after another and says on stderr what each one shows and lacks. `pages.py` writes the file and reads the answers. A release build with `--sample-account` opens, scrolls and closes them, for `guided.py` |
 | `--press-pages` | with `--pages`, presses one control of each page and says what changed. `pages.py --click` uses it. |
 | `--production` | signs in on Telegram's real servers instead of the test servers. With `--sample` the made-up account counts as one of the real servers and still has no connection |
 | `--story <peer id>` | with `--sample` and `TG_OFFLINE_SEED_STORIES=1` (the people of the made-up account have stories then), opens the story viewer with the stories of that person once the account is open, as a tap on the ring in the chat list does |

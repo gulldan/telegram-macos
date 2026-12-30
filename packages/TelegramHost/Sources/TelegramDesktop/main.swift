@@ -105,6 +105,10 @@ do {
         }
         runPages = { try $0.openEveryPage(of: URL(fileURLWithPath: pages)) }
     }
+    #elseif SAMPLE_ACCOUNT
+    if let pages, sample != nil {
+        runPages = { try $0.walk(URL(fileURLWithPath: pages)) { loom_host_send_scroll(700, 450, 0, $0) } }
+    }
     #endif
     let program = try LoomHostProgram(TelegramStart.windowArguments(arguments, keptIn: folder), size: TelegramStart.size, identity: HostIdentity(id: StartIdentity.id, name: StartIdentity.name, program: Bundle.main.executablePath ?? CommandLine.arguments[0], earlierID: StartIdentity.earlierID, icon: Bundle.main.path(forResource: "Logo_64", ofType: "png")))
     #if os(Windows)
