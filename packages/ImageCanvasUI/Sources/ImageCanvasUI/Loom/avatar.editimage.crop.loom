@@ -353,6 +353,10 @@ func refitted(item) {
     let ky = item.my * h / pixelHeight()
     return [...item, "x": item.x * kx, "y": item.y * ky, "w": item.w * kx, "h": item.h * ky, "mx": pixelWidth() / w, "my": pixelHeight() / h]
 }
+func carried(item, command) = command == "flip"
+    ? [...item, "x": w - item.x - item.w]
+    : [...item, "x": (item.y + item.h / 2) * item.my / item.mx - item.w / 2, "y": (pixelWidth() - (item.x + item.w / 2) * item.mx) / item.my - item.h / 2]
+func carriedAll(stack, command) = map(stack, entry => [...entry, "items": map(entry.items, item => carried(item, command))])
 func selection() = ["items": items, "selected": selectedItem]
 func status() = ["orientation": rotation, "isHorizontalFlipped": mirrored, "dimensions": aspect,
     "fixedDimensions": fixedSize == nil ? nil : preset, "didApplyInitialSettings": initialized]
@@ -446,6 +450,11 @@ on canvasCommand(command) {
         let prior = rect(rx, ry, rw, rh)
         let oldWidth = w
         let oldHeight = h
+        if command != "reset" {
+            items = map(items, item => carried(item, command))
+            undoStack = carriedAll(undoStack, command)
+            redoStack = carriedAll(redoStack, command)
+        }
         if command == "rotate" {
             rotation = nextOrientation(rotation)
             if fixedSize == nil { aspect = rotatedAspect(aspect) }

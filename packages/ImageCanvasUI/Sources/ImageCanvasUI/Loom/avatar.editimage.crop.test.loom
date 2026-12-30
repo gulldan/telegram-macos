@@ -660,3 +660,34 @@ test "right to left the frame and an added picture stay on their part of the pho
     expect(element("tl-v").frame.x == 40)
     expect(element("item-1").frame.x == 62)
 }
+
+test "Rotate and Flip keep a pasted picture on its part of the photo" {
+    set(sourceWidth: 4000, sourceHeight: 3000)
+    handle("canvasSize", args: [808, 608])
+    handle("insertImages", args: [[["id": "p", "image": "canvas:item:p", "width": 400, "height": 200, "tx": 0.5, "ty": 0.5]]])
+    handle("itemMovePress", args: ["p", true])
+    handle("itemMoveDrag", args: ["p", 200, -100])
+    expect([round(state("items")[0].x), round(state("items")[0].y), round(state("items")[0].w), round(state("items")[0].h)] == [400, 100, 400, 200])
+    handle("canvasCommand", args: ["rotate"])
+    expect(state("w") == 450 && state("h") == 600)
+    expect([round(state("items")[0].x), round(state("items")[0].y), round(state("items")[0].w), round(state("items")[0].h)] == [0, 75, 300, 150])
+    handle("canvasCommand", args: ["flip"])
+    expect([round(state("items")[0].x), round(state("items")[0].y), round(state("items")[0].w), round(state("items")[0].h)] == [150, 75, 300, 150])
+    handle("canvasCommand", args: ["undo"])
+    expect([round(state("items")[0].x), round(state("items")[0].y), round(state("items")[0].w), round(state("items")[0].h)] == [75, 225, 300, 150])
+    handle("canvasCommand", args: ["rotate"])
+    handle("canvasCommand", args: ["redo"])
+    expect([round(state("items")[0].x), round(state("items")[0].y), round(state("items")[0].w), round(state("items")[0].h)] == [0, 100, 400, 200])
+}
+
+test "A pasted picture inside a narrow crop is still inside it after Flip" {
+    set(sourceWidth: 4000, sourceHeight: 3000)
+    handle("canvasSize", args: [808, 608])
+    handle("insertImages", args: [[["id": "p", "image": "canvas:item:p", "width": 100, "height": 100, "tx": 0.5, "ty": 0.5]]])
+    handle("itemMovePress", args: ["p", true])
+    handle("itemMoveDrag", args: ["p", -300, 0])
+    handle("setRect", args: [0, 0, 300, 600, "none", false])
+    handle("canvasCommand", args: ["flip"])
+    expect(state("rx") == 500 && state("rw") == 300)
+    expect(state("items")[0].x >= 500 && state("items")[0].x + state("items")[0].w <= 800)
+}
