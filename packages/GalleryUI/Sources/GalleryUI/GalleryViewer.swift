@@ -110,14 +110,10 @@ private func gallerySingleEntry(_ message: EngineRawMessage) -> ChatHistoryEntry
     .MessageEntry(message, EngineMessage.Index(message), false, .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), AutoplayMediaPreferences.defaultSettings))
 }
 
-private func galleryMediaIsEligible(_ media: EngineRawMedia) -> Bool {
-    media is TelegramMediaImage || (media as? TelegramMediaFile)?.galleryFacts.isEligible == true
-}
-
 private func expandRichMediaEntries(_ entries: [ChatHistoryEntry]) -> [ChatHistoryEntry] {
     entries.flatMap { entry -> [ChatHistoryEntry] in
         guard case let .MessageEntry(message, _, read, renderType, itemType, fwd, data) = entry, message.media.isEmpty, message.richText != nil else { return [entry] }
-        let expanded = expandSharedMediaMessages([message], where: galleryMediaIsEligible)
+        let expanded = expandSharedMediaMessages([message], where: { $0 is TelegramMediaImage || ($0 as? TelegramMediaFile)?.galleryFacts.isEligible == true })
         return expanded.count > 1 ? expanded.map { .MessageEntry($0, EngineMessage.Index($0), read, renderType, itemType, fwd, data) } : [entry]
     }
 }
