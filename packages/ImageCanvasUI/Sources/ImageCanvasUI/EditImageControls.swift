@@ -15,7 +15,6 @@ public struct EditedImageData : Equatable {
     public typealias Orientation = PhotoCut.Turn
 
     public struct Image : Equatable {
-        public let url: URL
         public let image: LoomPixelImage
         public var rect: NSRect = .zero
         public var multiplier: CGSize = NSMakeSize(1, 1)
@@ -36,15 +35,13 @@ public struct EditedImageData : Equatable {
     var layers: [String: Image] = [:]
     var history = LoomRecord()
 
-    public init(originalUrl: URL, selectedRect: NSRect = .zero, orientation: Orientation? = nil, dimensions: String = "none", isHorizontalFlipped: Bool = false, paintings: [EditImageDrawTouch] = [], entities: [EditImageCanvasEntity] = [], images: [Image] = []) {
+    public init(originalUrl: URL, selectedRect: NSRect = .zero, orientation: Orientation? = nil, isHorizontalFlipped: Bool = false, paintings: [EditImageDrawTouch] = [], entities: [EditImageCanvasEntity] = []) {
         self.originalUrl = originalUrl
         self.selectedRect = selectedRect
         self.orientation = orientation
-        self.dimensions = dimensions
         self.isHorizontalFlipped = isHorizontalFlipped
         self.paintings = paintings
         self.entities = entities
-        self.images = images
     }
 
     public var originalImage: LoomPixelImage? {

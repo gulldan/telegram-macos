@@ -215,7 +215,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         case "modeDraw": modeDraw()
         case "addText": addText()
         case "clearAll": clearAll()
-        case "flip": flipSelected()
+        case "flip": if let entity = state.selectedEntity { flipEntity(entity.id) }
         case "zoomOut": zoomOut()
         case "deselectEntity": deselectEntity()
         case "deleteSelected": deleteSelected()
@@ -514,7 +514,11 @@ final class EditImageCanvasSession: LoomScreenLibrary {
 
     func pickEyedropper(at point: CGPoint) {
         guard eyedropperOpen, let eyedropper else { return }
-        finishEyedropper(color: eyedropper.hover(at: point)?.color)
+        let color = eyedropper.hover(at: point)?.color.withAlpha(state.currentColor.alpha)
+        hideEyedropper()
+        if let color {
+            selectColor(color, final: true)
+        }
     }
 
     private func selectionValue() -> Value {
@@ -637,14 +641,6 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         publishState()
     }
 
-    func finishEyedropper(color: EditImageCanvasColor?) {
-        let alpha = state.currentColor.alpha
-        hideEyedropper()
-        if let color {
-            selectColor(color.withAlpha(alpha), final: true)
-        }
-    }
-
     func hideEyedropper() {
         guard eyedropperOpen else { return }
         eyedropperOpen = false
@@ -670,11 +666,6 @@ final class EditImageCanvasSession: LoomScreenLibrary {
 
     func updateSelectedContent(_ f: (inout EditImageCanvasEntity.Content) -> Void) {
         if state.changeSelected({ f(&$0.content) }) { didChangeState() }
-    }
-
-    func flipSelected() {
-        guard let entity = state.selectedEntity else { return }
-        flipEntity(entity.id)
     }
 
     func flipEntity(_ id: Int64) {
@@ -711,7 +702,6 @@ final class EditImageCanvasSession: LoomScreenLibrary {
     }
 
     private func addImage(from pasteboard: PlatformPasteboard) {
-        guard isolatedImagePasteboardHasImage(pasteboard) else { return }
         isolatedImage(pasteboard: pasteboard) { [weak self] image in
             guard let self, !self.saves.isClosed, self.currentWindow != nil,
                   let image else { return }
@@ -864,15 +854,11 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         return anchor.centeredMenuEvent()
     }
 
-    private func menuContext() -> LoomUIContext? {
-        InputDataUIHooks.loomEnvironment(theme.withUpdatedColors(nightAccentPalette))?.context
-    }
-
     private func presentMenu(_ handler: String, data: Value, event: PlatformInputEvent, anchor: PlatformHost) {
         guard let view = loomView else { return }
         var options = LoomMenuOptions(event: event, anchor: anchor)
         options.style = LoomMenuDocument.style(nightAccentPalette)
-        options.context = menuContext()
+        options.context = InputDataUIHooks.loomEnvironment(theme.withUpdatedColors(nightAccentPalette))?.context
         view.withMenu(options) {
             _ = view.handle(handler, [data])
         }

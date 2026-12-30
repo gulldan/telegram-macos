@@ -1,9 +1,9 @@
 import Colors
 #if os(macOS)
 import ImageDecodeServer
-import ImageDecodeXPC
 #endif
 import XCTest
+import ImageDecodeXPC
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -528,7 +528,7 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
     func testCropCanvasShowsThePhotoAndTracksItemDrags() throws {
         let pasted = try canvasBitmap(20, 20)
         var data = EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"), selectedRect: .zero)
-        data.layers = ["7": .init(url: URL(fileURLWithPath: "/pasted"), image: pasted)]
+        data.layers = ["7": .init(image: pasted)]
         data.history = ["items": [["id": "7", "image": "canvas:item:7", "x": 30, "y": 40, "w": 50, "h": 60, "mx": .double(600.0 / 392), "my": .double(400.0 / 262)]], "selectedItem": "7"]
         let canvas = try surface(canvasBitmap(600, 400), data)
         let photo = try XCTUnwrap(canvas.surface.view.element(id: "photo"))
@@ -552,17 +552,17 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
         try canvas.attach(LoomScreenController(XCTUnwrap(LoomScreenRegistry.entry("avatar.editimage")).source, environment: environment))
         canvas.surface.handle("canvasCommand", ["flip"])
         let reopened = try surface(canvasBitmap(600, 400), canvas.data)
-        XCTAssertEqual(reopened.surface.view.rect(of: try XCTUnwrap(reopened.surface.view.element(id: "item-7"))).origin, CGPoint(x: 39, y: 106))
+        XCTAssertEqual(reopened.surface.view.rect(of: try XCTUnwrap(reopened.surface.view.element(id: "item-7"))).origin, CGPoint(x: 311, y: 106))
         reopened.surface.handle("canvasCommand", ["undo"])
         reopened.surface.view.updateNow()
-        XCTAssertEqual(reopened.surface.view.rect(of: try XCTUnwrap(reopened.surface.view.element(id: "item-7"))).origin, CGPoint(x: 34, y: 109))
+        XCTAssertEqual(reopened.surface.view.rect(of: try XCTUnwrap(reopened.surface.view.element(id: "item-7"))).origin, CGPoint(x: 316, y: 109))
         canvas.surface.view.set("hidden", .bool(true))
         canvas.surface.view.updateNow()
         XCTAssertNil(canvas.surface.view.element(id: "photo"))
     }
 
     #if !os(macOS)
-    func testAHiddenCropEditorTakesNoCopyOrPaste() throws {
+    func testOnlyAVisibleCropEditorTakesCopyAndPaste() throws {
         let host = try surface(canvasBitmap(600, 400), EditedImageData(originalUrl: URL(fileURLWithPath: "/unused"))), window = PortableWindow(size: CGSize(width: 800, height: 700))
         var config = LoomScreenConfiguration(), passedOn = 0
         host.bind(&config)
@@ -577,6 +577,26 @@ final class ImageCanvasLoomScreensTests: XCTestCase {
             XCTAssertEqual(window.pastehandler?(), !hidden)
             XCTAssertEqual(passedOn, 1)
         }
+        let platform = Platform.current, decoder = ImageDecodeClient.shared, pasteboard = MemoryPasteboard(), helpers = HeadlessIsolatedHelpers()
+        defer {
+            ImageDecodeClient.install(decoder)
+            Platform.install(platform)
+        }
+        helpers.handle("ImageDecodeService") { request, answer in
+            let width = ImageDecodeRequest(request.message)?.source == Data([2]) ? 2 : 3
+            answer(.message(ImageDecodeReply(width: width, height: 1).withPixels(Data(count: width * 4), width: width, height: 1, preserveSourceColorSpace: true).message))
+        }
+        let service = IsolatedTransport(helper: .imageDecode, backend: helpers, limits: IsolatedHelper.imageDecodeLimits)
+        ImageDecodeClient.install(ImageDecodeClient { service })
+        Platform.install(Platform.headless(pasteboard: pasteboard))
+        for (count, copy) in [{ pasteboard.setData(Data([2]), forType: .png) }, { pasteboard.writeFileURLs([URL(fileURLWithPath: #filePath)]) }].enumerated() {
+            XCTAssertTrue(copy())
+            XCTAssertEqual(window.pastehandler?(), true)
+            let limit = Date(timeIntervalSinceNow: 5)
+            while host.surface.view.value(of: "items")?.asList?.count == count, Date() < limit { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        }
+        window.copyhandler?()
+        XCTAssertEqual(host.data.images.map(\.image.width), [2, 3])
     }
     #endif
 
