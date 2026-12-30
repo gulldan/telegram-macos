@@ -14,18 +14,6 @@ public enum TransferUniqueGiftHeader {
         case onchainConfirmation(String)
     }
 
-    public static func header(
-        gift: StarGift.UniqueGift,
-        toPeer: EnginePeer? = nil,
-        context: any AccountContextProtocol,
-        transferType: TransferType = .transfer,
-        buyForSelected: CurrencyAmount.Currency = .stars,
-        close: (() -> Void)? = nil,
-        onBuyChanged: @escaping (CurrencyAmount.Currency) -> Void = { _ in }
-    ) -> ModalAlertData.Header {
-        return ModalAlertData.Header(id: "header", loom: region(gift: gift, toPeer: toPeer, context: context, transferType: transferType, buyForSelected: buyForSelected, close: close, onBuyChanged: onBuyChanged))
-    }
-
     public static func region(
         gift: StarGift.UniqueGift,
         toPeer: EnginePeer? = nil,
