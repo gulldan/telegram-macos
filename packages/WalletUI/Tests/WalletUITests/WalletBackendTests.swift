@@ -335,6 +335,14 @@ final class WalletBackendTests: WalletUITestCase {
         XCTAssertEqual(LoomModals.controllers(in: context.window).compactMap { ($0 as? LoomScreenModal)?.screen.screenId }, ["wallet.giftDepositConfirmation"])
     }
 
+    func testUsingAUsernameAsAnAddressFromTheListAsksForItsChat() throws {
+        let home = try XCTUnwrap(WalletHomeLoomSession(arguments()))
+        home.openCollectible(.init(address: WalletSamples.otherRaw, name: "@sample", kind: .username), action: "assignUsername")
+        let screen = try XCTUnwrap((LoomModals.controllers(in: context.window).first as? LoomScreenModal)?.screen)
+        XCTAssertEqual(screen.screenId, "wallet.recipient")
+        XCTAssertEqual(screen.loomView?.runtime.value(of: "usernameMode"), true)
+    }
+
     func testAWalletPageThatIsNotThereAnswersToo() throws {
         var answers: [String] = []
         call = LoomCall { event, _ in answers.append(event) }
