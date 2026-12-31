@@ -1,4 +1,5 @@
 import account
+import navigate
 import "./peer.info.header-palette.loom"
 
 requires account
@@ -15,6 +16,7 @@ meta agentKind = "profile"
 meta extendsBehindNavigationHeaders = true
 meta replaceInSplit = true
 meta backKeyPassThroughState = "editing"
+meta committedSwipeBackBypassesBackHandler = true
 meta ready = "ready"
 meta readyWithoutTimeout = true
 meta widthState = "width"
@@ -25,6 +27,7 @@ state height = 0
 state ready = false
 state sidePanel = false
 state editing = false
+state editsShownProfile = false
 state editable = false
 state widget = false
 state management = nil
@@ -128,10 +131,14 @@ on controls(isEditing, canEdit, hasWidget, chat) {
     management = isEditing ? chat : nil
     childPages = pushedManagement && isEditing ? ["channel.reactions", "channel.admin", "peer.restricted", "channel.eventfilter", "invite.details", "invite.edit", "invite.qr", "community.view", "community.requests", "community.admins.rights", "community.add"] : []
     managementTitle = pushedManagement ? l10n(chat == "channel" ? "PeerInfo.EditChannelTitle" : "PeerInfo.EditGroupTitle") : ""
+    if isEditing && !editing { editsShownProfile = ready }
     editing = isEditing
     editable = canEdit
     widget = hasWidget
     actions = management != nil ? [] : [editAction()] + (widget ? [moreAction()] : [])
+}
+on back() {
+    if editing && editsShownProfile { emit("cancel") } else { navigate.back() }
 }
 on action(id) {
     if id == "edit" && editable { emit("edit", !editing) }

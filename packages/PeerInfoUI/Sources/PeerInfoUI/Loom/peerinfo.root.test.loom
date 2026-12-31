@@ -226,3 +226,25 @@ test "a profile inside the settings window starts below the title of the window"
     expect(element("profile-list").frame.height == 600 - element("profile-list").frame.y)
     expect(mediaHeight == element("profile-list").frame.height - 8 && geometry.cover == nil)
 }
+
+test "the back arrow leaves editing for the profile it was started from, and then the profile" {
+    handle("controls", args: [false, true, false, "group"])
+    set(ready: true)
+    handle("controls", args: [true, true, false, "group"])
+    handle("back")
+    expectEvent("cancel")
+    expectCall("navigate.back", count: 0)
+    handle("controls", args: [false, true, false, "group"])
+    handle("back")
+    expectCall("navigate.back", count: 1)
+}
+
+test "the back arrow closes a page that was opened for editing" {
+    handle("controls", args: [false, false, false, "group"])
+    handle("controls", args: [true, true, false, "group"])
+    set(ready: true)
+    handle("controls", args: [true, true, false, "group"])
+    handle("back")
+    expectEvent("cancel", count: 0)
+    expectCall("navigate.back", count: 1)
+}
