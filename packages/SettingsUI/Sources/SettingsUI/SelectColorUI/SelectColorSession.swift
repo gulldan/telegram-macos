@@ -303,9 +303,9 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
             if name.hasPrefix("selectColorPattern:") { return self.context.map(SelectColorProfileBgHost.init) }
             if name.hasPrefix("selectColorStatus:") { return self.makeProfileStatusLayer(name) }
             if name.hasPrefix("selectColorIcon:") { return self.makeIconLayer(name) }
-            return self.purchaseLayers(for: name)?(element) ?? giftLayers(element)
+            return self.purchaseHeader?.layers?(element) ?? giftLayers(element)
         }
-        screen.images = makeSelectColorImages(session: self, fallback: SelectColorPurchaseImages(session: self, fallback: giftCards.images))
+        screen.images = makeSelectColorImages(session: self, fallback: giftCards.images)
         if opensPages { return }
         guard let base = loomEnvironment ?? InputDataUIHooks.loomEnvironment(theme) else { return }
         var language = ObjectIdentifier(appAppearance.language)
@@ -726,7 +726,7 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
                 "ton": .record(price(CurrencyAmount(amount: StarsAmount(value: amount(offer.tonForm), nanos: 0), currency: .ton))),
             ]),
             "recipient": isSelf ? .null : .string(offer.peer._asPeer().displayTitle),
-            "header": .record(["screen": .string(header.source.id ?? ""), "state": headerData, "height": .double(Double(header.height?(0) ?? 0))]),
+            "header": .record(["screen": .string(header.source.id ?? ""), "state": headerData]),
             "attributes": details?["attributes"] ?? .list([]), "value": details?["value"] ?? .null,
         ])
     }
@@ -739,17 +739,6 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         let form = selected == .stars ? offer.starsForm : offer.tonForm
         pendingPurchase = SelectColorPendingPurchase(gift: offer.gift, peer: offer.peer, form: form, currency: selected, resaleContext: offer.resaleContext)
         call.reply(.bool(true))
-    }
-
-    private func purchaseLayers(for name: String) -> LoomHostedLayerFactory? {
-        guard let header = purchaseHeader, case let .record(fields)? = header.state["header"], let sticker = fields["sticker"]?.text, !sticker.isEmpty, name == sticker else { return nil }
-        return header.layers
-    }
-
-    fileprivate func purchaseImageSource(for name: String) -> LoomImageSource? {
-        guard let header = purchaseHeader, case let .record(fields)? = header.state["header"], let images = header.images else { return nil }
-        let owned = [fields["backdrop"]?.text, fields["peerAvatar"]?.text].contains { $0 == name } || name.hasPrefix("giftTransferHeader:")
-        return owned && !name.isEmpty && images.handles(name) ? images : nil
     }
 
     func pay(call: LoomCall) {
@@ -838,17 +827,6 @@ final class SelectColorSession: LoomAppDataHost, LoomBoundLibrary {
         }
 
         call.complete(combineLatest(signals) |> ignoreValues, value: { _ in .null })
-    }
-}
-
-private func SelectColorPurchaseImages(session: SelectColorSession?, fallback: LoomImageSource?) -> LoomImageSource {
-    LoomChainedImageSource(.matching { [weak session] in session?.purchaseImageSource(for: $0) != nil }, fallback: fallback,
-                           localTransforms: { [weak session] in session?.purchaseImageSource(for: $0)?.appliesTransforms($0) == true }) { [weak session] name, size, scale, options, update in
-        guard let images = session?.purchaseImageSource(for: name) else {
-            update(nil, false)
-            return nil
-        }
-        return images.loadImage(name, size: size, scale: scale, options: options, update: update)
     }
 }
 
