@@ -48,6 +48,7 @@ let deps: [(String, String)] = [
     ("LockdownMode", "../LockdownMode"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramMedia", "../TelegramMedia"),
+    ("TelegramMediaImages", "../TelegramMediaImages"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramUtils", "../TelegramUtils"),
     ("UniqueGiftBackground", "../UniqueGiftBackground"),
