@@ -1885,18 +1885,15 @@ public enum StoryViewerLoomLibrary {
                 return
             }
             let starsPrice = Int(payStars.value)
-            let amount = L.star.listItemCount(starsPrice)
-            let messagesCount = 1
             if !chatSession.presentation.alwaysPaidMessage {
-                let messageCountText = L.chat.payStarsConfirmMessages(messagesCount)
+                let spec = sendPresentationSpec("paidConfirm", ["peer": .string(peer.displayTitle), "price": .int(starsPrice)])
                 onOpenConfirmation()
-                verifyChatSendPayment(for: context.hostWindow, header: L.chat.payStarsConfirmTitle, information: L.chat.payStarsConfirmText(peer.displayTitle, amount, amount, messageCountText), ok: L.chat.payStarsConfirmPay(messagesCount), option: L.chat.payStarsConfirmCheckbox, analyticsContext: analyticsContext, successHandler: { result in
+                verifyChatSendPayment(for: context.hostWindow, header: spec?["title"]?.asString ?? "", information: spec?["text"]?.asString ?? "", ok: spec?["ok"]?.asString ?? "", option: spec?["option"]?.asString, analyticsContext: analyticsContext, successHandler: { result in
                     guard let origin = resolveOrigin() else { return }
                     let presentation = origin.beginPresentation()
                     defer { presentation.end() }
                     if (context.starsContext.currentState?.balance.value ?? chatSession.presentation.starsState?.balance.value ?? .max) >= starsPrice {
-                        chatSession.update { $0.withUpdatedAlwaysPaidMessage(result == .thrid) }
-                        if result == .thrid { AccountPreferences(context.account.id.int64).togglePaidConfirmation(peer.id, price: starsPrice) }
+                        if result == .thrid { stopAskingToPay(chatSession, peer.id, price: starsPrice) }
                         enqueue(origin)
                     } else {
                         purchase(starsPrice, origin)

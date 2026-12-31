@@ -2,7 +2,6 @@ import TelegramContext
 import ChatCore
 import AppAnalytics
 import Dispatch
-import InAppSettings
 import InputDataUI
 import LoomCore
 import Foundation; import PlatformServices
@@ -28,7 +27,6 @@ enum ChatSendPresentation {
     static func confirmSingleMessagePayment(
         _ interaction: ChatInteraction,
         analyticsContext: AnalyticsContext,
-        saveAfterSending: Bool = false,
         opened: () -> Void,
         accept: @escaping (ChatInteraction, () -> Void) -> Void = { _, send in send() },
         cancel: @escaping () -> Void,
@@ -65,11 +63,8 @@ enum ChatSendPresentation {
                     dismissed?()
                     return
                 }
-                let remember = answer.flatMap { plan?["remember"] == .bool($0) ? $0 : nil }
-                if let remember { interaction.update { $0.withUpdatedAlwaysPaidMessage(remember) } }
-                if remember == true, !saveAfterSending { AccountPreferences(context.account.id.int64).togglePaidConfirmation(peer.id, price: Int(price.value)) }
+                if plan?["remember"] == .bool(true) { stopAskingToPay(interaction, peer.id, price: Int(price.value)) }
                 send()
-                if remember == true, saveAfterSending { AccountPreferences(context.account.id.int64).togglePaidConfirmation(peer.id, price: Int(price.value)) }
             default:
                 dismissed?()
             }

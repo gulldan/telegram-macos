@@ -294,6 +294,22 @@ final class SendWindowWiringTests: WiringTestCase {
         }
     }
 
+    func testTheSendWindowKeepsDontAskAgainOnlyWhenItIsTicked() throws {
+        let context = try start(), note = try file("note.txt"), friend = wiringUser(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5)), "anna")
+        var asked = 0
+        for (sent, (isTicked, questions)) in [(false, 1), (true, 2), (false, 2)].enumerated() {
+            LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in
+                asked += 1
+                reply(LoomAsk.answer(button: "ok", checked: isTicked))
+            }
+            let chat = ChatInteraction(chatLocation: .peer(friend.id), context: context)
+            chat.update { $0.withUpdatedSendPaidMessageStars(StarsAmount(value: 10, nanos: 0)).updatingHeader { $0.peer = friend } }
+            try open(chat, ["urls": [note]]).screen.loomView?.handle("send", [false, "", .null, "enter"])
+            waitUntil("file \(sent + 1) is sent") { sentMedia == sent + 1 }
+            XCTAssertEqual(asked, questions, "file \(sent + 1)")
+        }
+    }
+
     func testTheSendWindowStaysWhenItsFileWasDeleted() throws {
         let context = try start(), note = try file("note.txt")
         let modal = try open(ChatInteraction(chatLocation: .peer(context.peerId), context: context), ["urls": [note]])
