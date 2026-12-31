@@ -121,6 +121,16 @@ test "Transcription control" {
     expect(!element("overlay.box").exists)
 }
 
+test "A recording that can't be viewed once has no button for it and leaves no gap" {
+    handle("update", args: [[...state("v"), "w": 480, "h": 360, "ready": true, "cx": 212, "cy": 255, "state": "fixed", "canPause": true, "canTranscribe": true, "once": nil]])
+    expect(state("f").pause.o == 1 && state("f").tr.o == 1 && state("f").once.o == 0)
+    expect(element("once").disabled)
+    expect(element("pause.box").frame.y == 175 && element("transcribe.box").frame.y == 125)
+    handle("update", args: [[...state("v"), "once": false]])
+    expect(state("f").once.o == 1 && !element("once").disabled)
+    expect(element("once.box").frame.y == 125 && element("transcribe.box").frame.y == 75)
+}
+
 test "Dismiss fades what is shown" {
     handle("update", args: [[...[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed"]])
     handle("update", args: [[...[ "w": 480, "h": 360, "m": nil, "scale": 2, "ready": true, "cx": 212, "cy": 255, "anchor": nil, "state": "voice", "paused": false, "transcribing": false, "handedOff": false, "dismiss": false, "canPause": true, "canTranscribe": false, "once": false, "resuming": false, "submitting": false, "more": "voice" ], "state": "fixed", "dismiss": true]])

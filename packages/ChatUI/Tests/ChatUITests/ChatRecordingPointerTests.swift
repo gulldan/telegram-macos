@@ -1,10 +1,5 @@
-import Foundation
-import InputDataUI
-import InputTextView
-import LoomSignalBridge
-import PlatformServices
 import SwiftSignalKit
-import TelegramContext
+import TelegramCore
 import XCTest
 @testable import ChatCore
 @testable import ChatInputPanel
@@ -53,6 +48,18 @@ extension ChatHistoryMediaModeTests {
             stage.release()
             XCTAssertFalse(stage.recorder.isCancelled, "a locked recording survives the release")
             XCTAssertEqual(counts().sent, 0)
+        }
+    }
+
+    func testOnlyAMessageToAPersonIsOfferedAsViewOnce() throws {
+        let person = user(.init(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5)), name: "Ada")
+        for (peer, mode, stars, isOffered) in [(person, .history, 0, true), (person, .scheduled, 0, false), (person, .history, 10, false), (forumChannel(3), .history, 0, false)] as [(EngineRawPeer, ChatMode, Int64, Bool)] {
+            try recording(mode: mode) { stage, _ in
+                stage.panel.chatInteraction.update { $0.updatingHeader { $0.peer = peer }.withUpdatedSendPaidMessageStars(StarsAmount(value: stars, nanos: 0)) }
+                stage.panel.dragged(dx: 0, dy: 120)
+                stage.panel.toggleViewOnce()
+                XCTAssertEqual(stage.recorder.isOneTime, isOffered, "\(peer.displayTitle), \(mode), \(stars) stars")
+            }
         }
     }
 }

@@ -1,7 +1,7 @@
 import ChatCore; import PlatformServices; import AppAnalytics
 import FoundationUtils; import Colors
 import SwiftSignalKit; import TelegramTheme; import TelegramUtils; import TelegramMedia; import InAppSettings; import OnDeviceSpeech
-import InputDataUI; import MediaRecorder
+import InputDataUI; import MediaRecorder; import TelegramCore
 import LoomCore; import LoomTelegram; import LoomUI; import Foundation
 
 enum ChatRecordingOverlayState: String { case voice, video, fixed }
@@ -33,7 +33,7 @@ final class ChatInputRecordingPanel {
     }
     private struct OverlayFacts: LoomEncodableRecord {
         let w, h, scale, cx, cy: CGFloat, anchor: CGFloat?, fade: Double, mx, my, m: Value, state, more: String, videoShape: Int?
-        let flat, ready, paused, transcribing, handedOff, dismiss, premium, canPause, canTranscribe, once, resuming, submitting: Bool
+        let flat, ready, paused, transcribing, handedOff, dismiss, premium, canPause, canTranscribe: Bool, once: Bool?, resuming, submitting: Bool
     }
 
     let screen: ChatInputPartScreen
@@ -350,7 +350,8 @@ final class ChatInputRecordingPanel {
             mx: pointer[0], my: pointer[1], m: motion,
             state: state.rawValue, more: DeviceSettings.recordingState == .voice ? "voice" : "video", videoShape: (recorder as? ChatRecordingVideoState).map { Int($0.shape.rawValue) },
             flat: chatInteraction.context.isLite(.blur), ready: didUpdateSendButtonCenter, paused: isPaused, transcribing: isTranscribing, handedOff: overlayHandedOff,
-            dismiss: isDismissing, premium: chatInteraction.context.isPremium, canPause: recorder.canPause, canTranscribe: canTranscribe, once: recorder.isOneTime,
+            dismiss: isDismissing, premium: chatInteraction.context.isPremium, canPause: recorder.canPause, canTranscribe: canTranscribe,
+            once: chatInteraction.mode != .scheduled && chatInteraction.presentation.sendPaidMessageStars == nil && (chatInteraction.peer as? TelegramUser)?.canBeDirectRecipient(accountPeerId: chatInteraction.context.peerId) == true ? recorder.isOneTime : nil,
             resuming: isResuming, submitting: recorder.isPreparingSubmission).loomValue
         guard value != lastOverlay else { return }
         lastOverlay = value
@@ -410,23 +411,26 @@ final class ChatInputRecordingPanel {
         overlayWindow.attach()
         layoutFloatingControls()
 
-        let isVideoRecorder = self.isVideoRecorder
         micLevelDisposable.set((recorder.micLevel |> deliverOnMainQueue).start(next: { [weak self] value in
-            guard let self else { return }
-            _ = self.overlayScreen?.handle("level", [.double(Double(value))])
+            _ = self?.overlayScreen?.handle("level", [.double(Double(value))])
         }))
 
-        let processMouseUp: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] event in self?.processMouseUp(event) ?? .rejected }
+        let rightMouse: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] _ in
+            guard let self else { return .invoked }
+            let opensMenu = self.canTranscribe && (self.pointerHits("over") || self.overlayMouseInside("transcribe"))
+            return opensMenu || self.shouldPassMouseEvent(includeNavigation: false) ? .invokeNext : .invoked
+        }
         for source: HandlerWindow in [window, overlayWindow] {
             source.set(.mouseMoved, with: self, priority: .modal) { [weak self, weak source] event in
                 guard let self, let source else { return .rejected }
                 self.convertTooltip.update(at: event.locationInWindow, in: source, presenter: self.overlayControlVisible("transcribe") ? self.overlayScreen?.presenter?.view : nil)
                 if self.isPaused { return .rejected }
                 self.pointerHits("inside")
-                return isVideoRecorder && self.overlayScreen?.view.hostWindow === source ? .invokeNext : .invoked
+                return self.isVideoRecorder && self.overlayScreen?.view.hostWindow === source ? .invokeNext : .invoked
             }
             source.set(.mouseDown, with: self, priority: .modal) { _ in .invoked }
-            source.set(.mouseUp, with: self, priority: .modal, processMouseUp)
+            source.set(.mouseUp, with: self, priority: .modal) { [weak self] event in self?.processMouseUp(event) ?? .rejected }
+            for event: PlatformEventKind in [.rightMouseDown, .rightMouseUp] { source.set(event, with: self, priority: .modal, rightMouse) }
         }
         window.set(.mouseDragged, with: self, priority: .modal) { [weak self] _ in
             guard let self else { return .rejected }
@@ -434,14 +438,6 @@ final class ChatInputRecordingPanel {
             if self.shouldPassMouseEvent(includeNavigation: false) { return .invokeNext }
             if self.state != .fixed { self.handleDrag() }
             return .invoked
-        }
-        let rightMouse: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] _ in
-            guard let self else { return .invoked }
-            let opensMenu = self.canTranscribe && (self.pointerHits("over") || self.overlayMouseInside("transcribe"))
-            return opensMenu || self.shouldPassMouseEvent(includeNavigation: false) ? .invokeNext : .invoked
-        }
-        for source: HandlerWindow in [window, overlayWindow] {
-            for event: PlatformEventKind in [.rightMouseDown, .rightMouseUp] { source.set(event, with: self, priority: .modal, rightMouse) }
         }
         if recorder.autohold { hold() }
     }
@@ -577,10 +573,7 @@ final class ChatInputRecordingPanel {
 
     private func fadeDictationControls(_ duration: Double) {
         guard let overlayWindow else { return }
-        guard duration > 0, !chatInteraction.context.isLite(.animations), overlayScreen != nil else {
-            overlayWindow.detach()
-            return
-        }
+        guard duration > 0, !chatInteraction.context.isLite(.animations), overlayScreen != nil else { return overlayWindow.detach() }
         controlsFade = duration
         let fading = controlsFadeGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self, weak overlayWindow] in
