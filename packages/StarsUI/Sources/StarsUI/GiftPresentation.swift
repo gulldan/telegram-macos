@@ -732,7 +732,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
                         ok: L.gift.sellConfirmTitle,
                         options: [],
                         mode: .confirm(text: L.modal.cancel, isThird: false),
-                        header: TransferUniqueGiftHeader.header(gift: gift, toPeer: .init(context.myPeer!), context: context, transferType: .sell),
+                        header: ModalAlertData.Header(id: "header", loom: TransferUniqueGiftHeader.region(gift: gift, toPeer: .init(context.myPeer!), context: context, transferType: .sell)),
                         footer: makeStarGiftAttributesFooter(gift: gift)
                     )
                 }
@@ -783,7 +783,7 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
                         L.chatTheme.uniqueGiftReplaceConfirm(peer._asPeer().displayTitle),
                         title: nil,
                         ok: L.modal.yes,
-                        header: TransferUniqueGiftHeader.header(gift: gift, toPeer: peer, context: context, transferType: .resetTheme),
+                        header: ModalAlertData.Header(id: "header", loom: TransferUniqueGiftHeader.region(gift: gift, toPeer: peer, context: context, transferType: .resetTheme)),
                         for: window
                     )
                 }

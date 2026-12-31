@@ -22,9 +22,13 @@ final class GiftOfferRequest: LoomScreenLibrary, LoomPageBackend {
             return true
         }
         let offer = CurrencyAmount(amount: StarsAmount(value: Int64(inputAmount), nanos: 0), currency: currency)
+        let key = PendingPurchases.Key(backend.engine.account, offer: inputSlug, terms: [id.toInt64(), currency == .ton ? 1 : 0, Int64(inputAmount), Int64(duration)])
+        let request: Signal<Never, Value> = PendingPurchases.shared.payment(key, blocked: .fail("pending")) {
+            backend.engine.payments.sendStarGiftOffer(peerId: id, slug: inputSlug, amount: offer, duration: duration, allowPaidStars: inputFee.map(Int64.init))
+            |> mapError { _ in "failed" }
+        }
         call.waiveTimeout()
-        _ = (backend.engine.payments.sendStarGiftOffer(peerId: id, slug: inputSlug, amount: offer, duration: duration, allowPaidStars: inputFee.map(Int64.init))
-        |> deliverOnMainQueue).startStandalone(error: { _ in call.fail("failed") }, completed: { call.reply(.null) })
+        _ = request.startStandalone(error: { call.fail($0) }, completed: { call.reply(.null) })
         return true
     }
 }

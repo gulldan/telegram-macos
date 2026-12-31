@@ -171,7 +171,7 @@ public func giftTransferBlockchainOption(context: any AccountContextProtocol, wi
     }
     return (title: L.gift.transferSendViaBlockchain, icon: "ton", action: {
         let presentation = analyticsContext.beginPresentation()
-        let data = ModalAlertData(title: nil, info: L.gift.withdrawText(gift.title + " #\(gift.number)"), description: nil, ok: L.gift.withdrawProceed, options: [], header: TransferUniqueGiftHeader.header(gift: gift, toPeer: .init(context.myPeer!), context: context), footer: makeStarGiftAttributesFooter(gift: gift), width: 340, showCloseButton: true)
+        let data = ModalAlertData(title: nil, info: L.gift.withdrawText(gift.title + " #\(gift.number)"), description: nil, ok: L.gift.withdrawProceed, options: [], header: ModalAlertData.Header(id: "header", loom: TransferUniqueGiftHeader.region(gift: gift, toPeer: .init(context.myPeer!), context: context)), footer: makeStarGiftAttributesFooter(gift: gift), width: 340, showCloseButton: true)
         showModalAlert(for: window, data: data, completion: { _ in
             let requestPassword = {
                 requestGiftPassword(context: context, window: context.window, title: L.gift.withdrawTitle, analyticsContext: analyticsContext) { value in
